@@ -7,6 +7,8 @@
 
 * **deps:** use frp p256 fallback keys ([#165](https://github.com/layervai/qurl-connector/issues/165)) ([3bbcd27](https://github.com/layervai/qurl-connector/commit/3bbcd27478943b7b4a0d9df6dffe5535b53f52c2))
 
+Compatibility: newly generated fallback TLS certificates and SSH host keys use P-256. Peers that require RSA keys cannot use those new fallbacks. Existing stored or explicitly supplied keys stay unchanged. This release publishes module source only; customer binary releases are separate.
+
 ## [0.14.7](https://github.com/layervai/qurl-connector/compare/v0.14.6...v0.14.7) (2026-11-23)
 
 
