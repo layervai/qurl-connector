@@ -11,11 +11,11 @@ set -euo pipefail
 readonly module='github.com/layervai/frp'
 readonly repository='https://github.com/layervai/frp.git'
 
-# Signed v1.0.6 release on layerv/main (squash of reviewed head 8d52412f, same
-# tree). The pseudo-version names the release commit itself, avoiding the
-# generic new-release quarantine while this script proves it is the signed tag.
-readonly dependency_commit='e091a7ca012327e1164f03eb38c2bb41232e4d34'
-readonly release_commit='e091a7ca012327e1164f03eb38c2bb41232e4d34'
+# Signed v1.0.9 release on layerv/main includes the reviewed P-256 fallback keys.
+# The pseudo-version names that same release commit; public proxy and tag
+# checks below retain the existing provenance contract.
+readonly dependency_commit='5789522ede28549db7ef0bfcd0bf6d3063b06509'
+readonly release_commit='5789522ede28549db7ef0bfcd0bf6d3063b06509'
 
 module_re="${module//./\\.}"
 replace_line="$(grep -E "^replace github\\.com/fatedier/frp => ${module_re} v" go.mod || true)"
