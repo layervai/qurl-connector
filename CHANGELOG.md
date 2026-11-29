@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.8](https://github.com/layervai/qurl-connector/compare/v0.14.7...v0.14.8) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** use frp p256 fallback keys ([#165](https://github.com/layervai/qurl-connector/issues/165)) ([3bbcd27](https://github.com/layervai/qurl-connector/commit/3bbcd27478943b7b4a0d9df6dffe5535b53f52c2))
+
 ## [0.14.7](https://github.com/layervai/qurl-connector/compare/v0.14.6...v0.14.7) (2026-11-23)
 
 
