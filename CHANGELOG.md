@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.9](https://github.com/layervai/qurl-connector/compare/v0.14.8...v0.14.9) (2026-12-04)
+
+
+### Features
+
+* support verified HTTPS Connector origins ([#167](https://github.com/layervai/qurl-connector/issues/167)) ([84b8248](https://github.com/layervai/qurl-connector/commit/84b82488c53bd47c3448423889a94c8d32fef9a6))
+
 ## [0.14.8](https://github.com/layervai/qurl-connector/compare/v0.14.7...v0.14.8) (2026-11-29)
 
 
