@@ -1293,6 +1293,7 @@ func newSharedServiceRunner(ctx context.Context, qcfg *nhpconfig.Config, admitte
 		routes = append(routes, share.LocalHTTPRoute{
 			RouteID: route.ID, LocalIP: route.LocalIP, LocalPort: route.LocalPort,
 			OriginTLS: route.Type == nhpconfig.RouteTypeHTTPS, OriginCAFile: route.TrustedCAFile,
+			OriginServerName:  route.TLSServerName,
 			ResourcePublicKey: route.ResourcePublicKey, ConnectorRoutingID: route.ConnectorRoutingID,
 		})
 		resourceIDs[route.ID] = route.ResourcePublicKey

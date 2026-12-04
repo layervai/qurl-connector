@@ -34,11 +34,12 @@ const maxLocalSocketPathBytes = 100
 // Its formatting methods redact the request headers and JSON/YAML encoding
 // omits them.
 type LocalHTTPRoute struct {
-	RouteID      string
-	LocalIP      string
-	LocalPort    int
-	OriginTLS    bool
-	OriginCAFile string `json:"-" yaml:"-"`
+	RouteID          string
+	LocalIP          string
+	LocalPort        int
+	OriginTLS        bool
+	OriginCAFile     string `json:"-" yaml:"-"`
+	OriginServerName string
 	// LocalSocketPath selects a private Unix HTTP origin instead of TCP.
 	// It is runtime-only: JSON/YAML and formatting omit the pathname, so
 	// callers must restore it before loading a serialized route. The local
@@ -100,7 +101,7 @@ func (r LocalHTTPRoute) hasPrivateOrigin() bool {
 // keeps it in step with the fields.
 func (r LocalHTTPRoute) Equal(other LocalHTTPRoute) bool {
 	return r.RouteID == other.RouteID && r.LocalIP == other.LocalIP && r.LocalPort == other.LocalPort && r.LocalSocketPath == other.LocalSocketPath && r.LocalPipeName == other.LocalPipeName &&
-		r.OriginTLS == other.OriginTLS && r.OriginCAFile == other.OriginCAFile &&
+		r.OriginTLS == other.OriginTLS && r.OriginCAFile == other.OriginCAFile && r.OriginServerName == other.OriginServerName &&
 		r.ResourcePublicKey == other.ResourcePublicKey && r.ConnectorRoutingID == other.ConnectorRoutingID &&
 		maps.Equal(r.RequestHeaders, other.RequestHeaders)
 }
@@ -112,8 +113,8 @@ func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 	if route.OriginTLS && (route.LocalSocketPath != "" || route.LocalPipeName != "") {
 		return errors.New("HTTPS origin requires a TCP address")
 	}
-	if route.OriginCAFile != "" && !route.OriginTLS {
-		return errors.New("origin CA file requires HTTPS")
+	if (route.OriginCAFile != "" || route.OriginServerName != "") && !route.OriginTLS {
+		return errors.New("origin CA file and certificate name require HTTPS")
 	}
 	if route.LocalPipeName != "" {
 		if route.LocalIP != "" || route.LocalPort != 0 || route.LocalSocketPath != "" {
@@ -187,6 +188,7 @@ func buildRouteProxy(route LocalHTTPRoute, proxyName string) *v1.HTTPProxyConfig
 			ClientPluginOptions: &v1.HTTP2HTTPSPluginOptions{
 				Type: v1.PluginHTTP2HTTPS, LocalAddr: net.JoinHostPort(route.LocalIP, strconv.Itoa(route.LocalPort)),
 				VerifyServerCertificate: true, TrustedCaFile: route.OriginCAFile,
+				ServerName: route.OriginServerName,
 			},
 		}
 	case route.LocalSocketPath != "" && route.LocalPipeName != "":

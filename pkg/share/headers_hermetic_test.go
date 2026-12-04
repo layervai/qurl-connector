@@ -59,12 +59,12 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	var expected atomic.Value
 	expected.Store("first-token")
 	origin := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if tlsOrigin && (r.TLS == nil || r.TLS.CurveID != tls.X25519MLKEM768) {
-			w.WriteHeader(http.StatusBadGateway)
-			return
-		}
 		if r.Header.Get(testProxyTokenHeader) != expected.Load().(string) {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if tlsOrigin && (r.TLS == nil || r.TLS.CurveID != tls.X25519MLKEM768 || r.TLS.ServerName != "example.com") {
+			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
 		_, _ = io.WriteString(w, "protected-file")
@@ -169,6 +169,7 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 		routes[0].LocalPort = origin.Listener.Addr().(*net.TCPAddr).Port
 		if tlsOrigin {
 			routes[0].OriginTLS, routes[0].OriginCAFile = true, certPath
+			routes[0].OriginServerName = "example.com"
 		}
 	}
 	routes[0].RequestHeaders = map[string]string{testProxyTokenHeader: "first-token"}

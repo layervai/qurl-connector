@@ -193,8 +193,8 @@ func validate(cfg *Config, requireManagedRouting bool) error {
 		if r.Type != RouteTypeHTTP && r.Type != RouteTypeHTTPS {
 			errs = append(errs, fmt.Errorf("%s (%s): unsupported route type %q; use type: http or https", prefix, r.ID, r.Type))
 		}
-		if r.TrustedCAFile != "" && r.Type != RouteTypeHTTPS {
-			errs = append(errs, fmt.Errorf("%s (%s): trusted_ca_file requires type: https", prefix, r.ID))
+		if (r.TrustedCAFile != "" || r.TLSServerName != "") && r.Type != RouteTypeHTTPS {
+			errs = append(errs, fmt.Errorf("%s (%s): trusted_ca_file and tls_server_name require type: https", prefix, r.ID))
 		}
 
 		if r.LocalPort < 1 || r.LocalPort > 65535 {

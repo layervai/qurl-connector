@@ -459,8 +459,10 @@ routes:
 Use `qurl-connector add --id my-webapp --target https://app.example.com` to
 configure an HTTPS origin. The Connector checks the origin's certificate and
 hostname and fails the request if verification fails. For a private CA, add
-`trusted_ca_file: /path/to/origin-ca.pem` to the `type: https` route. Deploy
-a Connector version that supports HTTPS origins before changing a route's type.
+`trusted_ca_file: /path/to/origin-ca.pem` to the `type: https` route. If you
+dial an IP and the certificate has a DNS name, set `tls_server_name` to that
+name. Deploy a Connector version that supports HTTPS origins before changing a
+route's type.
 
 Resource, routing, and knock identities are issued by the qURL platform. Do
 not derive or substitute one identity for another. Standard placement comes
