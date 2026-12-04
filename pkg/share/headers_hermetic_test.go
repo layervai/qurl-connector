@@ -2,6 +2,7 @@ package share
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"io"
@@ -22,17 +23,22 @@ import (
 // Exercise the actual TLS connection, NewProxy registration and HTTP request
 // path. Fake session tests alone cannot establish that the origin gets the token.
 func TestHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T) {
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, false)
+}
+
+func TestHermeticVerifiedHTTPSOrigin(t *testing.T) {
+	t.Setenv("GODEBUG", "tlsmlkem=1")
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, true)
 }
 
 func TestHermeticUnixOriginHeadersAndMissingOrigin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file origin is not supported on Windows")
 	}
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, false)
 }
 
-func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin bool, pipeListeners ...net.Listener) {
+func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin, tlsOrigin bool, pipeListeners ...net.Listener) {
 	certificate := httptest.NewTLSServer(http.NotFoundHandler())
 	pair := certificate.TLS.Certificates[0]
 	certificate.Close()
@@ -53,6 +59,10 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin 
 	var expected atomic.Value
 	expected.Store("first-token")
 	origin := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tlsOrigin && (r.TLS == nil || r.TLS.CurveID != tls.X25519MLKEM768) {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		if r.Header.Get(testProxyTokenHeader) != expected.Load().(string) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -83,7 +93,15 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin 
 			origin.Listener = listener
 		}
 	}
-	origin.Start()
+	if tlsOrigin {
+		origin.TLS = &tls.Config{
+			Certificates:     []tls.Certificate{pair},
+			CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
+		}
+		origin.StartTLS()
+	} else {
+		origin.Start()
+	}
 	defer origin.Close()
 	sibling := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(testProxyTokenHeader) != "" {
@@ -95,6 +113,9 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin 
 	defer sibling.Close()
 	originClient := &http.Client{Timeout: time.Second}
 	originURL := origin.URL
+	if tlsOrigin {
+		originClient.Transport = origin.Client().Transport
+	}
 	if privateOrigin {
 		originURL = "http://localhost/"
 		originClient.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -146,6 +167,9 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin 
 		routes[0].LocalIP, routes[0].LocalPort = "", 0
 	} else {
 		routes[0].LocalPort = origin.Listener.Addr().(*net.TCPAddr).Port
+		if tlsOrigin {
+			routes[0].OriginTLS, routes[0].OriginCAFile = true, certPath
+		}
 	}
 	routes[0].RequestHeaders = map[string]string{testProxyTokenHeader: "first-token"}
 	routes[1].LocalPort = sibling.Listener.Addr().(*net.TCPAddr).Port

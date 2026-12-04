@@ -7,10 +7,8 @@ import (
 	"strings"
 )
 
-// ParseTarget parses a managed HTTP target. Empty hostname defaults to
-// 127.0.0.1.
-//
-// Only cleartext HTTP origins are supported; TLS terminates at the private entry.
+// ParseTarget parses a managed HTTP or HTTPS origin. An empty HTTP hostname
+// defaults to 127.0.0.1.
 func ParseTarget(raw string) (host string, port int, targetURL string, err error) {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -20,6 +18,9 @@ func ParseTarget(raw string) (host string, port int, targetURL string, err error
 	scheme := strings.ToLower(u.Scheme)
 	host = u.Hostname()
 	if host == "" {
+		if scheme == "https" {
+			return "", 0, "", fmt.Errorf("HTTPS origin requires a hostname or IP address")
+		}
 		host = "127.0.0.1"
 	}
 
@@ -31,9 +32,14 @@ func ParseTarget(raw string) (host string, port int, targetURL string, err error
 			port = 80
 		}
 	case "https":
-		return "", 0, "", fmt.Errorf("HTTPS origins are not supported; point the Connector at a loopback HTTP listener, or a local TLS-verifying reverse proxy")
+		if u.User != nil {
+			return "", 0, "", fmt.Errorf("HTTPS origin URL must not contain credentials")
+		}
+		if portStr == "" {
+			port = 443
+		}
 	default:
-		return "", 0, "", fmt.Errorf("unsupported scheme %q (use http://)", scheme)
+		return "", 0, "", fmt.Errorf("unsupported scheme %q (use http:// or https://)", scheme)
 	}
 
 	if port == 0 {

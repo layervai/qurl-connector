@@ -34,9 +34,11 @@ const maxLocalSocketPathBytes = 100
 // Its formatting methods redact the request headers and JSON/YAML encoding
 // omits them.
 type LocalHTTPRoute struct {
-	RouteID   string
-	LocalIP   string
-	LocalPort int
+	RouteID      string
+	LocalIP      string
+	LocalPort    int
+	OriginTLS    bool
+	OriginCAFile string `json:"-" yaml:"-"`
 	// LocalSocketPath selects a private Unix HTTP origin instead of TCP.
 	// It is runtime-only: JSON/YAML and formatting omit the pathname, so
 	// callers must restore it before loading a serialized route. The local
@@ -79,8 +81,8 @@ func (r LocalHTTPRoute) String() string {
 		privateOrigin += ", LocalPipeName:[REDACTED]"
 	}
 	return fmt.Sprintf(
-		"share.LocalHTTPRoute{RouteID:%q, LocalIP:%q, LocalPort:%d, ResourcePublicKey:%q, ConnectorRoutingID:%q%s, RequestHeaders:[REDACTED]}",
-		r.RouteID, r.LocalIP, r.LocalPort, r.ResourcePublicKey, r.ConnectorRoutingID, privateOrigin,
+		"share.LocalHTTPRoute{RouteID:%q, LocalIP:%q, LocalPort:%d, OriginTLS:%t, ResourcePublicKey:%q, ConnectorRoutingID:%q%s, RequestHeaders:[REDACTED]}",
+		r.RouteID, r.LocalIP, r.LocalPort, r.OriginTLS, r.ResourcePublicKey, r.ConnectorRoutingID, privateOrigin,
 	)
 }
 
@@ -98,6 +100,7 @@ func (r LocalHTTPRoute) hasPrivateOrigin() bool {
 // keeps it in step with the fields.
 func (r LocalHTTPRoute) Equal(other LocalHTTPRoute) bool {
 	return r.RouteID == other.RouteID && r.LocalIP == other.LocalIP && r.LocalPort == other.LocalPort && r.LocalSocketPath == other.LocalSocketPath && r.LocalPipeName == other.LocalPipeName &&
+		r.OriginTLS == other.OriginTLS && r.OriginCAFile == other.OriginCAFile &&
 		r.ResourcePublicKey == other.ResourcePublicKey && r.ConnectorRoutingID == other.ConnectorRoutingID &&
 		maps.Equal(r.RequestHeaders, other.RequestHeaders)
 }
@@ -105,6 +108,12 @@ func (r LocalHTTPRoute) Equal(other LocalHTTPRoute) bool {
 func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 	if route.RouteID == "" || route.ResourcePublicKey == "" || route.ConnectorRoutingID == "" {
 		return errors.New("route identities are incomplete")
+	}
+	if route.OriginTLS && (route.LocalSocketPath != "" || route.LocalPipeName != "") {
+		return errors.New("HTTPS origin requires a TCP address")
+	}
+	if route.OriginCAFile != "" && !route.OriginTLS {
+		return errors.New("origin CA file requires HTTPS")
 	}
 	if route.LocalPipeName != "" {
 		if route.LocalIP != "" || route.LocalPort != 0 || route.LocalSocketPath != "" {
@@ -171,6 +180,15 @@ func buildRouteProxy(route LocalHTTPRoute, proxyName string) *v1.HTTPProxyConfig
 	// validateLocalHTTPRoute rejects routes naming both; the switch keeps a
 	// bypassed validator from silently letting one transport overwrite the other.
 	switch {
+	case route.OriginTLS:
+		proxy.LocalIP, proxy.LocalPort = "", 0
+		proxy.Plugin = v1.TypedClientPluginOptions{
+			Type: v1.PluginHTTP2HTTPS,
+			ClientPluginOptions: &v1.HTTP2HTTPSPluginOptions{
+				Type: v1.PluginHTTP2HTTPS, LocalAddr: net.JoinHostPort(route.LocalIP, strconv.Itoa(route.LocalPort)),
+				VerifyServerCertificate: true, TrustedCaFile: route.OriginCAFile,
+			},
+		}
 	case route.LocalSocketPath != "" && route.LocalPipeName != "":
 		// validateLocalHTTPRoute rejects this first. If bypassed, render no plugin
 		// and port 0: FRP accepts it, but 127.0.0.1:0 can never be dialed.

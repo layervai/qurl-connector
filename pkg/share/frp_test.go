@@ -378,6 +378,8 @@ func TestLocalHTTPRouteEqualCoversEveryField(t *testing.T) {
 			value.SetString(value.String() + "-changed")
 		case reflect.Int:
 			value.SetInt(value.Int() + 1)
+		case reflect.Bool:
+			value.SetBool(!value.Bool())
 		case reflect.Map:
 			value.SetMapIndex(reflect.ValueOf(testProxyTokenHeader), reflect.ValueOf("changed"))
 		default:

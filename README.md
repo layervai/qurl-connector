@@ -51,8 +51,8 @@ qurl access invite <CRID> --email ana@example.com
 - Core flow: `qurl publish <loopback URL> --name <app name> --access invite_only`
   → read the CRID → `qurl access invite <CRID> --email <address>` →
   `qurl access list_grants <CRID>` to review who has access
-- Origin: a loopback HTTP listener such as `http://127.0.0.1:3000`; for an
-  HTTPS-only app, point the Connector at a local reverse proxy
+- Origin for the embedded CLI: a loopback HTTP listener such as
+  `http://127.0.0.1:3000`. The standalone Connector also supports verified HTTPS origins.
 - Build and test: `make verify-deps`, `make frpc`, `make test`
 - Related: [qURL CLI](https://github.com/layervai/qurl-integrations/tree/main/apps/cli) ·
   [MCP server](https://github.com/layervai/qurl-mcp) ·
@@ -455,6 +455,12 @@ routes:
     type: http
     local_port: 8080
 ```
+
+Use `qurl-connector add --id my-webapp --target https://app.example.com` to
+configure an HTTPS origin. The Connector checks the origin's certificate and
+hostname and fails the request if verification fails. For a private CA, add
+`trusted_ca_file: /path/to/origin-ca.pem` to the `type: https` route. Deploy
+a Connector version that supports HTTPS origins before changing a route's type.
 
 Resource, routing, and knock identities are issued by the qURL platform. Do
 not derive or substitute one identity for another. Standard placement comes
