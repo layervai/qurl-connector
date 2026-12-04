@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode"
@@ -26,6 +27,21 @@ import (
 // future tightening must happen on both sides in lockstep or
 // otherwise-valid slugs will fail at one boundary.
 var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,62}[a-z0-9]$`)
+
+var originDNSNamePattern = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.?$`)
+
+// ValidateHTTPSOriginTrust checks the configured CA path and certificate name.
+// The runtime also checks ownership and permissions when it opens the CA file.
+func ValidateHTTPSOriginTrust(caFile, serverName string) error {
+	if caFile != "" && (!filepath.IsAbs(caFile) || filepath.Clean(caFile) != caFile) {
+		return errors.New("trusted_ca_file requires a clean absolute path")
+	}
+	if serverName != "" && net.ParseIP(serverName) == nil &&
+		(len(strings.TrimSuffix(serverName, ".")) > 253 || !originDNSNamePattern.MatchString(serverName)) {
+		return errors.New("tls_server_name must be a DNS hostname or IP address without a port")
+	}
+	return nil
+}
 
 var connectorRoutingIDEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
@@ -190,8 +206,13 @@ func validate(cfg *Config, requireManagedRouting bool) error {
 			}
 		}
 
-		if r.Type != RouteTypeHTTP {
-			errs = append(errs, fmt.Errorf("%s (%s): unsupported route type %q; use type: http", prefix, r.ID, r.Type))
+		if r.Type != RouteTypeHTTP && r.Type != RouteTypeHTTPS {
+			errs = append(errs, fmt.Errorf("%s (%s): unsupported route type %q; use type: http or https", prefix, r.ID, r.Type))
+		}
+		if (r.TrustedCAFile != "" || r.TLSServerName != "") && r.Type != RouteTypeHTTPS {
+			errs = append(errs, fmt.Errorf("%s (%s): trusted_ca_file and tls_server_name require type: https", prefix, r.ID))
+		} else if err := ValidateHTTPSOriginTrust(r.TrustedCAFile, r.TLSServerName); err != nil {
+			errs = append(errs, fmt.Errorf("%s (%s): %w", prefix, r.ID, err))
 		}
 
 		if r.LocalPort < 1 || r.LocalPort > 65535 {

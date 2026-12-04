@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"strings"
@@ -19,9 +20,9 @@ var (
 )
 
 func init() {
-	addCmd.Flags().StringVar(&addTarget, "target", "", "HTTP target URL (e.g. http://localhost:8080)")
+	addCmd.Flags().StringVar(&addTarget, "target", "", "HTTP or HTTPS origin URL (e.g. https://app.example.com)")
 	addCmd.Flags().StringVar(&addID, "id", "", "Connector route id / qURL slug (3-64 lowercase letters, digits, and hyphens)")
-	addCmd.Flags().BoolVar(&addNoVerify, "no-verify", false, "skip target reachability check")
+	addCmd.Flags().BoolVar(&addNoVerify, "no-verify", false, "skip the target probe during setup (HTTPS requests still verify certificates)")
 }
 
 var addCmd = &cobra.Command{
@@ -55,15 +56,28 @@ func runAdd(cmd *cobra.Command, _ []string) error {
 	if err := nhpconfig.ValidateSlug(addID); err != nil {
 		return fmt.Errorf("invalid route id: %w", err)
 	}
+	routeType := nhpconfig.RouteTypeHTTP
+	if strings.HasPrefix(strings.ToLower(targetURL), "https://") {
+		routeType = nhpconfig.RouteTypeHTTPS
+	}
 
 	ctx := commandContext(cmd)
 
 	// Verify target is reachable unless --no-verify is set
 	if !addNoVerify {
 		addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-		conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", addr)
+		dialer := &net.Dialer{Timeout: 2 * time.Second}
+		dial := dialer.DialContext
+		if routeType == nhpconfig.RouteTypeHTTPS {
+			dial = (&tls.Dialer{NetDialer: dialer}).DialContext
+		}
+		conn, err := dial(ctx, "tcp", addr)
 		if err != nil {
-			fmt.Printf("Warning: target %s is not reachable: %v\n", addr, err)
+			if routeType == nhpconfig.RouteTypeHTTPS {
+				fmt.Printf("Warning: HTTPS origin check for %s failed: %v. For a private CA or certificate name override, configure trusted_ca_file or tls_server_name in YAML.\n", addr, err)
+			} else {
+				fmt.Printf("Warning: target %s is not reachable: %v\n", addr, err)
+			}
 		} else {
 			conn.Close()
 		}
@@ -83,7 +97,7 @@ func runAdd(cmd *cobra.Command, _ []string) error {
 	}
 	route := nhpconfig.Route{
 		ID:        addID,
-		Type:      nhpconfig.RouteTypeHTTP,
+		Type:      routeType,
 		LocalIP:   host,
 		LocalPort: port,
 		TargetURL: targetURL,

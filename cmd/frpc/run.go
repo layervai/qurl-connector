@@ -480,8 +480,8 @@ func validateConnectorRunRoutes(cfg *nhpconfig.Config) error {
 	fallbackID := routeIDEnvFallback()
 	seen := make(map[string]int, len(cfg.Routes))
 	for i, route := range cfg.Routes {
-		if route.Type != nhpconfig.RouteTypeHTTP {
-			return fmt.Errorf("routes[%d] (%s): qURL Connector run supports managed HTTP routes only; got %q", i, route.ID, route.Type)
+		if route.Type != nhpconfig.RouteTypeHTTP && route.Type != nhpconfig.RouteTypeHTTPS {
+			return fmt.Errorf("routes[%d] (%s): qURL Connector run supports managed HTTP and HTTPS routes; got %q", i, route.ID, route.Type)
 		}
 		id := routeIDWithFallback(cfg, route, fallbackID)
 		if id == "" {
@@ -1292,6 +1292,8 @@ func newSharedServiceRunner(ctx context.Context, qcfg *nhpconfig.Config, admitte
 		}
 		routes = append(routes, share.LocalHTTPRoute{
 			RouteID: route.ID, LocalIP: route.LocalIP, LocalPort: route.LocalPort,
+			OriginTLS: route.Type == nhpconfig.RouteTypeHTTPS, OriginCAFile: route.TrustedCAFile,
+			OriginServerName:  route.TLSServerName,
 			ResourcePublicKey: route.ResourcePublicKey, ConnectorRoutingID: route.ConnectorRoutingID,
 		})
 		resourceIDs[route.ID] = route.ResourcePublicKey

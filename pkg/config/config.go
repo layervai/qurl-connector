@@ -159,6 +159,8 @@ type Route struct {
 	Type              RouteType `yaml:"type" json:"type"`
 	LocalIP           string    `yaml:"local_ip,omitempty" json:"local_ip,omitempty"`
 	LocalPort         int       `yaml:"local_port" json:"local_port"`
+	TrustedCAFile     string    `yaml:"trusted_ca_file,omitempty" json:"-"`
+	TLSServerName     string    `yaml:"tls_server_name,omitempty" json:"tls_server_name,omitempty"`
 	CRID              string    `yaml:"crid,omitempty" json:"crid,omitempty"`
 	ResourcePublicKey string    `yaml:"-" json:"-"`
 	// ConnectorRoutingID is returned by the qURL control plane and used verbatim for
@@ -252,6 +254,8 @@ type RouteType string
 const (
 	// RouteTypeHTTP proxies HTTP traffic.
 	RouteTypeHTTP RouteType = "http"
+	// RouteTypeHTTPS proxies HTTP traffic to a verified TLS origin.
+	RouteTypeHTTPS RouteType = "https"
 )
 
 // envVarPattern matches ${VAR} and ${VAR:-default} patterns.

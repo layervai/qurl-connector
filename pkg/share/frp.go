@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"golang.org/x/net/http/httpguts"
 
+	"github.com/layervai/qurl-connector/internal/pinnedfs"
 	nhpconfig "github.com/layervai/qurl-connector/pkg/config"
 )
 
@@ -34,9 +36,12 @@ const maxLocalSocketPathBytes = 100
 // Its formatting methods redact the request headers and JSON/YAML encoding
 // omits them.
 type LocalHTTPRoute struct {
-	RouteID   string
-	LocalIP   string
-	LocalPort int
+	RouteID          string
+	LocalIP          string
+	LocalPort        int
+	OriginTLS        bool
+	OriginCAFile     string `json:"-" yaml:"-"`
+	OriginServerName string
 	// LocalSocketPath selects a private Unix HTTP origin instead of TCP.
 	// It is runtime-only: JSON/YAML and formatting omit the pathname, so
 	// callers must restore it before loading a serialized route. The local
@@ -79,8 +84,8 @@ func (r LocalHTTPRoute) String() string {
 		privateOrigin += ", LocalPipeName:[REDACTED]"
 	}
 	return fmt.Sprintf(
-		"share.LocalHTTPRoute{RouteID:%q, LocalIP:%q, LocalPort:%d, ResourcePublicKey:%q, ConnectorRoutingID:%q%s, RequestHeaders:[REDACTED]}",
-		r.RouteID, r.LocalIP, r.LocalPort, r.ResourcePublicKey, r.ConnectorRoutingID, privateOrigin,
+		"share.LocalHTTPRoute{RouteID:%q, LocalIP:%q, LocalPort:%d, OriginTLS:%t, ResourcePublicKey:%q, ConnectorRoutingID:%q%s, RequestHeaders:[REDACTED]}",
+		r.RouteID, r.LocalIP, r.LocalPort, r.OriginTLS, r.ResourcePublicKey, r.ConnectorRoutingID, privateOrigin,
 	)
 }
 
@@ -98,6 +103,7 @@ func (r LocalHTTPRoute) hasPrivateOrigin() bool {
 // keeps it in step with the fields.
 func (r LocalHTTPRoute) Equal(other LocalHTTPRoute) bool {
 	return r.RouteID == other.RouteID && r.LocalIP == other.LocalIP && r.LocalPort == other.LocalPort && r.LocalSocketPath == other.LocalSocketPath && r.LocalPipeName == other.LocalPipeName &&
+		r.OriginTLS == other.OriginTLS && r.OriginCAFile == other.OriginCAFile && r.OriginServerName == other.OriginServerName &&
 		r.ResourcePublicKey == other.ResourcePublicKey && r.ConnectorRoutingID == other.ConnectorRoutingID &&
 		maps.Equal(r.RequestHeaders, other.RequestHeaders)
 }
@@ -105,6 +111,12 @@ func (r LocalHTTPRoute) Equal(other LocalHTTPRoute) bool {
 func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 	if route.RouteID == "" || route.ResourcePublicKey == "" || route.ConnectorRoutingID == "" {
 		return errors.New("route identities are incomplete")
+	}
+	if route.OriginTLS && (route.LocalSocketPath != "" || route.LocalPipeName != "") {
+		return errors.New("HTTPS origin requires a TCP address")
+	}
+	if (route.OriginCAFile != "" || route.OriginServerName != "") && !route.OriginTLS {
+		return errors.New("origin CA file and certificate name require HTTPS")
 	}
 	if route.LocalPipeName != "" {
 		if route.LocalIP != "" || route.LocalPort != 0 || route.LocalSocketPath != "" {
@@ -122,7 +134,31 @@ func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 	} else if route.LocalIP == "" || route.LocalPort < 1 || route.LocalPort > 65535 {
 		return errors.New("local target is invalid")
 	}
+	if err := nhpconfig.ValidateHTTPSOriginTrust(route.OriginCAFile, route.OriginServerName); err != nil {
+		return err
+	}
+	if route.OriginCAFile != "" {
+		if err := validateOriginCAFile(route.OriginCAFile); err != nil {
+			return fmt.Errorf("validate origin CA file: %w", err)
+		}
+	}
 	return ValidateRequestHeaders(route.RequestHeaders)
+}
+
+func validateOriginCAFile(path string) error {
+	dir, err := pinnedfs.OpenTrusted(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	name := filepath.Base(path)
+	file, err := dir.OpenFile(name, os.O_RDONLY|pinnedfs.SafeOpenFlags(), 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	_, err = pinnedfs.ValidateTrustedReadOnlyFile(dir, name, file, "origin CA file")
+	return err
 }
 
 // buildAdmittedCommon renders the Login half of one admission: the admitted
@@ -171,6 +207,24 @@ func buildRouteProxy(route LocalHTTPRoute, proxyName string) *v1.HTTPProxyConfig
 	// validateLocalHTTPRoute rejects routes naming both; the switch keeps a
 	// bypassed validator from silently letting one transport overwrite the other.
 	switch {
+	case route.OriginTLS:
+		proxy.LocalIP, proxy.LocalPort = "", 0
+		originAddr := net.JoinHostPort(route.LocalIP, strconv.Itoa(route.LocalPort))
+		originHost := originAddr
+		if route.OriginServerName != "" {
+			originHost = net.JoinHostPort(route.OriginServerName, strconv.Itoa(route.LocalPort))
+		}
+		if route.LocalPort == 443 {
+			originHost = strings.TrimSuffix(originHost, ":443")
+		}
+		proxy.Plugin = v1.TypedClientPluginOptions{
+			Type: v1.PluginHTTP2HTTPS,
+			ClientPluginOptions: &v1.HTTP2HTTPSPluginOptions{
+				Type: v1.PluginHTTP2HTTPS, LocalAddr: originAddr, HostHeaderRewrite: originHost,
+				VerifyServerCertificate: true, TrustedCaFile: route.OriginCAFile,
+				ServerName: route.OriginServerName,
+			},
+		}
 	case route.LocalSocketPath != "" && route.LocalPipeName != "":
 		// validateLocalHTTPRoute rejects this first. If bypassed, render no plugin
 		// and port 0: FRP accepts it, but 127.0.0.1:0 can never be dialed.

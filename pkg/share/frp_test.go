@@ -378,6 +378,8 @@ func TestLocalHTTPRouteEqualCoversEveryField(t *testing.T) {
 			value.SetString(value.String() + "-changed")
 		case reflect.Int:
 			value.SetInt(value.Int() + 1)
+		case reflect.Bool:
+			value.SetBool(!value.Bool())
 		case reflect.Map:
 			value.SetMapIndex(reflect.ValueOf(testProxyTokenHeader), reflect.ValueOf("changed"))
 		default:
@@ -486,5 +488,16 @@ func TestUnixHTTPRouteIsExclusiveLocalAndPrivate(t *testing.T) {
 		} else if strings.Contains(err.Error(), invalid.LocalSocketPath) {
 			t.Fatal("invalid Unix target path leaked")
 		}
+	}
+}
+
+func TestBuildVerifiedHTTPSOriginProxy(t *testing.T) {
+	route := headeredTestRoute()
+	route.LocalIP, route.LocalPort, route.OriginTLS = "2001:db8::1", 443, true
+	proxy := buildRouteProxy(route, "verified-origin")
+	options, ok := proxy.Plugin.ClientPluginOptions.(*v1.HTTP2HTTPSPluginOptions)
+	if !ok || proxy.LocalIP != "" || proxy.LocalPort != 0 || !options.VerifyServerCertificate ||
+		options.LocalAddr != "[2001:db8::1]:443" || options.HostHeaderRewrite != "[2001:db8::1]" {
+		t.Fatalf("unexpected HTTPS proxy: %+v, options %+v", proxy, options)
 	}
 }
