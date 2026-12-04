@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"golang.org/x/net/http/httpguts"
 
+	"github.com/layervai/qurl-connector/internal/pinnedfs"
 	nhpconfig "github.com/layervai/qurl-connector/pkg/config"
 )
 
@@ -132,7 +134,31 @@ func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 	} else if route.LocalIP == "" || route.LocalPort < 1 || route.LocalPort > 65535 {
 		return errors.New("local target is invalid")
 	}
+	if route.OriginCAFile != "" {
+		if err := validateOriginCAFile(route.OriginCAFile); err != nil {
+			return fmt.Errorf("validate origin CA file: %w", err)
+		}
+	}
 	return ValidateRequestHeaders(route.RequestHeaders)
+}
+
+func validateOriginCAFile(path string) error {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return errors.New("origin CA file requires a clean absolute path")
+	}
+	dir, err := pinnedfs.OpenTrusted(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	name := filepath.Base(path)
+	file, err := dir.OpenFile(name, os.O_RDONLY|pinnedfs.SafeOpenFlags(), 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	_, err = pinnedfs.ValidateTrustedReadOnlyFile(dir, name, file, "origin CA file")
+	return err
 }
 
 // buildAdmittedCommon renders the Login half of one admission: the admitted
@@ -183,10 +209,15 @@ func buildRouteProxy(route LocalHTTPRoute, proxyName string) *v1.HTTPProxyConfig
 	switch {
 	case route.OriginTLS:
 		proxy.LocalIP, proxy.LocalPort = "", 0
+		originAddr := net.JoinHostPort(route.LocalIP, strconv.Itoa(route.LocalPort))
+		originHost := originAddr
+		if route.OriginServerName != "" {
+			originHost = net.JoinHostPort(route.OriginServerName, strconv.Itoa(route.LocalPort))
+		}
 		proxy.Plugin = v1.TypedClientPluginOptions{
 			Type: v1.PluginHTTP2HTTPS,
 			ClientPluginOptions: &v1.HTTP2HTTPSPluginOptions{
-				Type: v1.PluginHTTP2HTTPS, LocalAddr: net.JoinHostPort(route.LocalIP, strconv.Itoa(route.LocalPort)),
+				Type: v1.PluginHTTP2HTTPS, LocalAddr: originAddr, HostHeaderRewrite: originHost,
 				VerifyServerCertificate: true, TrustedCaFile: route.OriginCAFile,
 				ServerName: route.OriginServerName,
 			},

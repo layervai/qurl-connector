@@ -73,7 +73,11 @@ func runAdd(cmd *cobra.Command, _ []string) error {
 		}
 		conn, err := dial(ctx, "tcp", addr)
 		if err != nil {
-			fmt.Printf("Warning: target %s is not reachable: %v\n", addr, err)
+			if routeType == nhpconfig.RouteTypeHTTPS {
+				fmt.Printf("Warning: HTTPS origin check for %s failed: %v. For a private CA or certificate name override, configure trusted_ca_file or tls_server_name in YAML.\n", addr, err)
+			} else {
+				fmt.Printf("Warning: target %s is not reachable: %v\n", addr, err)
+			}
 		} else {
 			conn.Close()
 		}

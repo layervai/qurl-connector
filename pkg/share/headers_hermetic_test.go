@@ -46,7 +46,10 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	for path, block := range map[string]*pem.Block{
 		certPath: {Type: "CERTIFICATE", Bytes: pair.Certificate[0]},
@@ -57,13 +60,17 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 		}
 	}
 	var expected atomic.Value
+	var originRequests atomic.Int64
+	var originHost string
 	expected.Store("first-token")
 	origin := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		originRequests.Add(1)
 		if r.Header.Get(testProxyTokenHeader) != expected.Load().(string) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		if tlsOrigin && (r.TLS == nil || r.TLS.CurveID != tls.X25519MLKEM768 || r.TLS.ServerName != "example.com") {
+		if tlsOrigin && (r.TLS == nil || r.TLS.CurveID != tls.X25519MLKEM768 || r.TLS.ServerName != "example.com" ||
+			r.Host != originHost) {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
@@ -94,6 +101,7 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 		}
 	}
 	if tlsOrigin {
+		originHost = net.JoinHostPort("example.com", strconv.Itoa(origin.Listener.Addr().(*net.TCPAddr).Port))
 		origin.TLS = &tls.Config{
 			Certificates:     []tls.Certificate{pair},
 			CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
@@ -257,6 +265,55 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	// Do not retry through a stale proxy's unauthorized response here.
 	for range 10 {
 		assertProtectedRequest()
+	}
+	if tlsOrigin {
+		routes[0].OriginCAFile = filepath.Base(certPath)
+		if err := runner.SetRoutes(ctx, routes); err == nil {
+			t.Fatal("accepted a relative CA file path")
+		}
+		if runtime.GOOS != "windows" {
+			writableCA := filepath.Join(dir, "writable-ca.pem")
+			if err := os.WriteFile(writableCA, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pair.Certificate[0]}), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(writableCA, 0o662); err != nil {
+				t.Fatal(err)
+			}
+			routes[0].OriginCAFile = writableCA
+			if err := runner.SetRoutes(ctx, routes); err == nil {
+				t.Fatal("accepted a CA file writable by other users")
+			}
+		}
+		assertProtectedRequest()
+		routes[0].OriginCAFile = certPath
+		routes[0].OriginServerName = "wrong.example"
+		if err := runner.SetRoutes(ctx, routes); err != nil {
+			t.Fatal(err)
+		}
+		client := &http.Client{Timeout: time.Second}
+		request, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(port)+"/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Host = "routing-alpha.example.test"
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			before := originRequests.Load()
+			response, err := client.Do(request)
+			if err == nil {
+				_ = response.Body.Close()
+				if response.StatusCode == http.StatusBadGateway {
+					if originRequests.Load() != before {
+						t.Fatal("request with the wrong origin certificate name reached the origin")
+					}
+					break
+				}
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("wrong origin certificate name did not return Bad Gateway")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
 	}
 	if privateOrigin {
 		origin.Close()
