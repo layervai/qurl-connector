@@ -16,7 +16,7 @@ func TestRunAddIsLocalAndDefersResourceProvisioning(t *testing.T) {
 	t.Cleanup(func() {
 		addTarget, addID, addNoVerify, cfgFile = oldTarget, oldID, oldNoVerify, oldConfig
 	})
-	addTarget = "http://127.0.0.1:18080"
+	addTarget = "https://127.0.0.1:18443"
 	addID = "customer-web"
 	addNoVerify = true
 	cfgFile = filepath.Join(dir, "qurl-proxy.yaml")
@@ -32,6 +32,9 @@ func TestRunAddIsLocalAndDefersResourceProvisioning(t *testing.T) {
 	}
 	if len(cfg.Routes) != 1 || cfg.Routes[0].ID != addID {
 		t.Fatalf("routes = %#v", cfg.Routes)
+	}
+	if route := cfg.Routes[0]; route.Type != nhpconfig.RouteTypeHTTPS || route.LocalPort != 18443 {
+		t.Fatalf("add did not persist the HTTPS route: %#v", route)
 	}
 	if cfg.Routes[0].CRID != "" || cfg.Routes[0].ConnectorRoutingID != "" {
 		t.Fatalf("add provisioned remote identity before native registration: %#v", cfg.Routes[0])

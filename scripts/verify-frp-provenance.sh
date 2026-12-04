@@ -11,11 +11,9 @@ set -euo pipefail
 readonly module='github.com/layervai/frp'
 readonly repository='https://github.com/layervai/frp.git'
 
-# Signed v1.0.9 release on layerv/main includes the reviewed P-256 fallback keys.
-# The pseudo-version names that same release commit; public proxy and tag
-# checks below retain the existing provenance contract.
-readonly dependency_commit='5789522ede28549db7ef0bfcd0bf6d3063b06509'
-readonly release_commit='5789522ede28549db7ef0bfcd0bf6d3063b06509'
+# Signed v1.0.10 includes tunnel TLS diagnostics and verified HTTPS origins.
+readonly dependency_commit='11cd23b55a6788f370be3ddc18254773851b9de4'
+readonly release_commit='11cd23b55a6788f370be3ddc18254773851b9de4'
 
 module_re="${module//./\\.}"
 replace_line="$(grep -E "^replace github\\.com/fatedier/frp => ${module_re} v" go.mod || true)"
