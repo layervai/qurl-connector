@@ -134,6 +134,9 @@ func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 	} else if route.LocalIP == "" || route.LocalPort < 1 || route.LocalPort > 65535 {
 		return errors.New("local target is invalid")
 	}
+	if err := nhpconfig.ValidateHTTPSOriginTrust(route.OriginCAFile, route.OriginServerName); err != nil {
+		return err
+	}
 	if route.OriginCAFile != "" {
 		if err := validateOriginCAFile(route.OriginCAFile); err != nil {
 			return fmt.Errorf("validate origin CA file: %w", err)
@@ -143,9 +146,6 @@ func validateLocalHTTPRoute(route LocalHTTPRoute) error {
 }
 
 func validateOriginCAFile(path string) error {
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
-		return errors.New("origin CA file requires a clean absolute path")
-	}
 	dir, err := pinnedfs.OpenTrusted(filepath.Dir(path))
 	if err != nil {
 		return err
@@ -213,6 +213,9 @@ func buildRouteProxy(route LocalHTTPRoute, proxyName string) *v1.HTTPProxyConfig
 		originHost := originAddr
 		if route.OriginServerName != "" {
 			originHost = net.JoinHostPort(route.OriginServerName, strconv.Itoa(route.LocalPort))
+		}
+		if route.LocalPort == 443 {
+			originHost = strings.TrimSuffix(originHost, ":443")
 		}
 		proxy.Plugin = v1.TypedClientPluginOptions{
 			Type: v1.PluginHTTP2HTTPS,

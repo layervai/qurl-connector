@@ -22,7 +22,7 @@ var (
 func init() {
 	addCmd.Flags().StringVar(&addTarget, "target", "", "HTTP or HTTPS origin URL (e.g. https://app.example.com)")
 	addCmd.Flags().StringVar(&addID, "id", "", "Connector route id / qURL slug (3-64 lowercase letters, digits, and hyphens)")
-	addCmd.Flags().BoolVar(&addNoVerify, "no-verify", false, "skip target reachability check")
+	addCmd.Flags().BoolVar(&addNoVerify, "no-verify", false, "skip the target probe during setup (HTTPS requests still verify certificates)")
 }
 
 var addCmd = &cobra.Command{

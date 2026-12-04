@@ -490,3 +490,14 @@ func TestUnixHTTPRouteIsExclusiveLocalAndPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildVerifiedHTTPSOriginProxy(t *testing.T) {
+	route := headeredTestRoute()
+	route.LocalIP, route.LocalPort, route.OriginTLS = "2001:db8::1", 443, true
+	proxy := buildRouteProxy(route, "verified-origin")
+	options, ok := proxy.Plugin.ClientPluginOptions.(*v1.HTTP2HTTPSPluginOptions)
+	if !ok || proxy.LocalIP != "" || proxy.LocalPort != 0 || !options.VerifyServerCertificate ||
+		options.LocalAddr != "[2001:db8::1]:443" || options.HostHeaderRewrite != "[2001:db8::1]" {
+		t.Fatalf("unexpected HTTPS proxy: %+v, options %+v", proxy, options)
+	}
+}

@@ -463,7 +463,7 @@ hostname and fails the request if verification fails. For a private CA, add
 absolute path to a regular file in a directory controlled by the Connector
 user or administrator. Restart the Connector after changing the CA bundle.
 If you dial an IP and the certificate has a DNS name, set `tls_server_name` to
-that name. The HTTP Host uses the origin name and port. Deploy a Connector
+that name. The HTTP Host uses the origin name and includes any nondefault port. Deploy a Connector
 version that supports HTTPS origins before changing a route's type.
 
 Resource, routing, and knock identities are issued by the qURL platform. Do

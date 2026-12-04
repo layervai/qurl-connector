@@ -363,3 +363,19 @@ func TestValidate_BootstrapInputAllowsDistinctPendingRoutes(t *testing.T) {
 		t.Fatalf("startup-input rejected distinct unresolved routes: %v", err)
 	}
 }
+
+func TestValidateHTTPSOriginTrust(t *testing.T) {
+	for _, name := range []string{"localhost", "app.example.net", "app.example.net.", "2001:db8::1"} {
+		if err := ValidateHTTPSOriginTrust("", name); err != nil {
+			t.Errorf("rejected certificate name %q: %v", name, err)
+		}
+	}
+	for _, name := range []string{"app.example.net:443", " app.example.net", "*.example.net"} {
+		if err := ValidateHTTPSOriginTrust("", name); err == nil {
+			t.Errorf("accepted invalid certificate name %q", name)
+		}
+	}
+	if err := ValidateHTTPSOriginTrust("origin-ca.pem", "app.example.net"); err == nil {
+		t.Fatal("accepted a relative CA path")
+	}
+}
