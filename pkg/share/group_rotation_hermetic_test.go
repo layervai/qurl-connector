@@ -134,7 +134,7 @@ func startSlowServerHarness(t *testing.T, admissions []Admission, slowRunID stri
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-h.result:
+		case _ = <-h.result:
 		case <-time.After(30 * time.Second):
 			t.Error("session group runner did not stop")
 		}

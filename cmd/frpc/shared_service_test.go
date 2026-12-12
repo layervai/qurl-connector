@@ -947,7 +947,7 @@ func TestSharedServiceKnockOverrideAppliesToEveryRoute(t *testing.T) {
 	waitFor(t, 2*time.Second, func() bool { admits, _, _ := admitter.counts(); return admits >= 1 }, "the admission")
 	cancel()
 	select {
-	case <-done:
+	case _ = <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("runner did not stop")
 	}

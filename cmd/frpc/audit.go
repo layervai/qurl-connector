@@ -38,7 +38,7 @@ func resolveAuditFilePath(preferred string) (path string, usedFallback bool) {
 // side-effect-safe on success and simply returns false (rather than erroring)
 // when the target needs privileges this process lacks.
 func auditDirCreatable(dir string) bool {
-	return os.MkdirAll(filepath.Clean(dir), 0o755) == nil
+	return os.MkdirAll(filepath.Clean(dir), 0o755) == nil //nolint:gosec // G703: the audit directory is selected by local operator configuration.
 }
 
 // initEarlyAuditLogger constructs the audit Logger that catches

@@ -366,7 +366,7 @@ func startGroupHarness(t *testing.T, openTime, rotationLead time.Duration, hold 
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-h.done:
+		case _ = <-h.done:
 		case <-time.After(5 * time.Second):
 			t.Error("session group runner did not stop")
 		}

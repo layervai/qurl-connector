@@ -264,7 +264,7 @@ func TestHermeticSessionGroupRecoversLostControlOnFreshAdmission(t *testing.T) {
 	t.Cleanup(func() {
 		cancel()
 		select {
-		case <-result:
+		case _ = <-result:
 		case <-time.After(5 * time.Second):
 			t.Error("runner did not stop")
 		}

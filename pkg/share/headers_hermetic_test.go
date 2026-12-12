@@ -2,10 +2,13 @@ package share
 
 import (
 	"context"
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +29,7 @@ func TestHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T) {
 	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, false)
 }
 
-func TestHermeticVerifiedHTTPSOrigin(t *testing.T) {
+func TestHermeticVerifiedMLDSAHTTPSOrigin(t *testing.T) {
 	t.Setenv("GODEBUG", "tlsmlkem=1")
 	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, true)
 }
@@ -39,9 +42,14 @@ func TestHermeticUnixOriginHeadersAndMissingOrigin(t *testing.T) {
 }
 
 func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin, tlsOrigin bool, pipeListeners ...net.Listener) {
-	certificate := httptest.NewTLSServer(http.NotFoundHandler())
-	pair := certificate.TLS.Certificates[0]
-	certificate.Close()
+	var pair tls.Certificate
+	if tlsOrigin {
+		pair = newHermeticMLDSACertificate(t)
+	} else {
+		certificate := httptest.NewTLSServer(http.NotFoundHandler())
+		pair = certificate.TLS.Certificates[0]
+		certificate.Close()
+	}
 	key, err := x509.MarshalPKCS8PrivateKey(pair.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +235,7 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	defer func() {
 		cancel()
 		select {
-		case <-result:
+		case _ = <-result:
 		case <-time.After(10 * time.Second):
 			t.Error("header session did not stop")
 		}
@@ -351,4 +359,31 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	if got := admitter.admissionCount(); got != 1 {
 		t.Fatalf("token replacement used %d admissions, want one", got)
 	}
+}
+
+func newHermeticMLDSACertificate(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	profile := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		DNSNames:     []string{"example.com"}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, profile, profile, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leaf.SignatureAlgorithm != x509.MLDSA65 {
+		t.Fatal("expected ML-DSA-65")
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
 }
