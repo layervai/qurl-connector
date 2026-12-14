@@ -293,9 +293,9 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 			}
 		}
 		assertProtectedRequest()
-		routes[0].OriginCAFile = certPath
-		routes[0].OriginServerName = "wrong.example"
-		if err := runner.SetRoutes(ctx, routes); err != nil {
+		untrusted := newHermeticMLDSACertificate(t)
+		untrustedCA := filepath.Join(dir, "untrusted-ca.pem")
+		if err := os.WriteFile(untrustedCA, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: untrusted.Certificate[0]}), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		client := &http.Client{Timeout: time.Second}
@@ -304,23 +304,42 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 			t.Fatal(err)
 		}
 		request.Host = "routing-alpha.example.test"
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			before := originRequests.Load()
-			response, err := client.Do(request)
-			if err == nil {
-				_ = response.Body.Close()
-				if response.StatusCode == http.StatusBadGateway {
-					if originRequests.Load() != before {
-						t.Fatal("request with the wrong origin certificate name reached the origin")
+		for _, invalid := range []struct {
+			name, caFile, serverName string
+		}{
+			{"wrong trust root", untrustedCA, "example.com"},
+			{"wrong certificate name", certPath, "wrong.example"},
+		} {
+			// Start each rejection check from a working route.
+			routes[0].OriginCAFile = certPath
+			routes[0].OriginServerName = "example.com"
+			if err := runner.SetRoutes(ctx, routes); err != nil {
+				t.Fatal(err)
+			}
+			pollHermeticRoute(t, port, "routing-alpha.example.test", "protected-file", result)
+			routes[0].OriginCAFile = invalid.caFile
+			routes[0].OriginServerName = invalid.serverName
+			if err := runner.SetRoutes(ctx, routes); err != nil {
+				t.Fatal(err)
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				before := originRequests.Load()
+				response, err := client.Do(request)
+				if err == nil {
+					_ = response.Body.Close()
+					if response.StatusCode == http.StatusBadGateway {
+						if originRequests.Load() != before {
+							t.Fatalf("request with %s reached the origin", invalid.name)
+						}
+						break
 					}
-					break
 				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s did not return Bad Gateway", invalid.name)
+				}
+				time.Sleep(50 * time.Millisecond)
 			}
-			if time.Now().After(deadline) {
-				t.Fatal("wrong origin certificate name did not return Bad Gateway")
-			}
-			time.Sleep(50 * time.Millisecond)
 		}
 	}
 	if privateOrigin {
