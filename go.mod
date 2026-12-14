@@ -1,6 +1,6 @@
 module github.com/layervai/qurl-connector
 
-go 1.26.11
+go 1.27.5
 
 require (
 	cloud.google.com/go/kms v1.37.0
@@ -15,8 +15,8 @@ require (
 	github.com/googleapis/gax-go/v2 v2.27.0
 	github.com/layervai/qurl-go v0.29.1
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.62.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1

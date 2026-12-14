@@ -122,7 +122,7 @@ func TestGroupRunnerRevokesRetiredWorkThroughPromotionAndPermanentDenial(t *test
 			defer func() {
 				cancel()
 				select {
-				case <-done:
+				case _ = <-done:
 				case <-time.After(3 * time.Second):
 					t.Error("runner did not stop")
 				}
@@ -304,7 +304,7 @@ func TestGroupRetiredControlLossKeepsReplacementAndJoinedFailures(t *testing.T) 
 			}
 			cancel()
 			select {
-			case <-done:
+			case _ = <-done:
 			case <-time.After(3 * time.Second):
 				t.Fatal("runner did not stop")
 			}

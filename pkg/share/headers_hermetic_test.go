@@ -2,10 +2,13 @@ package share
 
 import (
 	"context"
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -20,28 +23,46 @@ import (
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 )
 
+type hermeticOriginTLS int
+
+const (
+	hermeticPlainOrigin hermeticOriginTLS = iota
+	hermeticClassicalOrigin
+	hermeticMLDSAOrigin
+)
+
 // Exercise the actual TLS connection, NewProxy registration and HTTP request
 // path. Fake session tests alone cannot establish that the origin gets the token.
 func TestHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T) {
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, false)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, hermeticPlainOrigin)
 }
 
 func TestHermeticVerifiedHTTPSOrigin(t *testing.T) {
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, hermeticClassicalOrigin)
+}
+
+func TestHermeticVerifiedMLDSAHTTPSOrigin(t *testing.T) {
 	t.Setenv("GODEBUG", "tlsmlkem=1")
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, true)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, hermeticMLDSAOrigin)
 }
 
 func TestHermeticUnixOriginHeadersAndMissingOrigin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file origin is not supported on Windows")
 	}
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, false)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, hermeticPlainOrigin)
 }
 
-func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin, tlsOrigin bool, pipeListeners ...net.Listener) {
-	certificate := httptest.NewTLSServer(http.NotFoundHandler())
-	pair := certificate.TLS.Certificates[0]
-	certificate.Close()
+func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin bool, originTLS hermeticOriginTLS, pipeListeners ...net.Listener) {
+	tlsOrigin := originTLS != hermeticPlainOrigin
+	var pair tls.Certificate
+	if originTLS == hermeticMLDSAOrigin {
+		pair = newHermeticMLDSACertificate(t)
+	} else {
+		certificate := httptest.NewTLSServer(http.NotFoundHandler())
+		pair = certificate.TLS.Certificates[0]
+		certificate.Close()
+	}
 	key, err := x509.MarshalPKCS8PrivateKey(pair.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +248,7 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	defer func() {
 		cancel()
 		select {
-		case <-result:
+		case _ = <-result:
 		case <-time.After(10 * time.Second):
 			t.Error("header session did not stop")
 		}
@@ -285,9 +306,9 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 			}
 		}
 		assertProtectedRequest()
-		routes[0].OriginCAFile = certPath
-		routes[0].OriginServerName = "wrong.example"
-		if err := runner.SetRoutes(ctx, routes); err != nil {
+		untrusted := newHermeticMLDSACertificate(t)
+		untrustedCA := filepath.Join(dir, "untrusted-ca.pem")
+		if err := os.WriteFile(untrustedCA, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: untrusted.Certificate[0]}), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		client := &http.Client{Timeout: time.Second}
@@ -296,23 +317,42 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 			t.Fatal(err)
 		}
 		request.Host = "routing-alpha.example.test"
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			before := originRequests.Load()
-			response, err := client.Do(request)
-			if err == nil {
-				_ = response.Body.Close()
-				if response.StatusCode == http.StatusBadGateway {
-					if originRequests.Load() != before {
-						t.Fatal("request with the wrong origin certificate name reached the origin")
+		for _, invalid := range []struct {
+			name, caFile, serverName string
+		}{
+			{"wrong trust root", untrustedCA, "example.com"},
+			{"wrong certificate name", certPath, "wrong.example"},
+		} {
+			// Start each rejection check from a working route.
+			routes[0].OriginCAFile = certPath
+			routes[0].OriginServerName = "example.com"
+			if err := runner.SetRoutes(ctx, routes); err != nil {
+				t.Fatal(err)
+			}
+			pollHermeticRoute(t, port, "routing-alpha.example.test", "protected-file", result)
+			routes[0].OriginCAFile = invalid.caFile
+			routes[0].OriginServerName = invalid.serverName
+			if err := runner.SetRoutes(ctx, routes); err != nil {
+				t.Fatal(err)
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				before := originRequests.Load()
+				response, err := client.Do(request)
+				if err == nil {
+					_ = response.Body.Close()
+					if response.StatusCode == http.StatusBadGateway {
+						if originRequests.Load() != before {
+							t.Fatalf("request with %s reached the origin", invalid.name)
+						}
+						break
 					}
-					break
 				}
+				if time.Now().After(deadline) {
+					t.Fatalf("%s did not return Bad Gateway", invalid.name)
+				}
+				time.Sleep(50 * time.Millisecond)
 			}
-			if time.Now().After(deadline) {
-				t.Fatal("wrong origin certificate name did not return Bad Gateway")
-			}
-			time.Sleep(50 * time.Millisecond)
 		}
 	}
 	if privateOrigin {
@@ -351,4 +391,31 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin,
 	if got := admitter.admissionCount(); got != 1 {
 		t.Fatalf("token replacement used %d admissions, want one", got)
 	}
+}
+
+func newHermeticMLDSACertificate(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	profile := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		DNSNames:     []string{"example.com"}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
+		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, profile, profile, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leaf.SignatureAlgorithm != x509.MLDSA65 {
+		t.Fatal("expected ML-DSA-65")
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}
 }
