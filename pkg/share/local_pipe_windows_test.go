@@ -43,7 +43,7 @@ func listenTestLocalPipe(t *testing.T) net.Listener {
 }
 
 func TestHermeticNamedPipeOriginHeadersAndMissingOrigin(t *testing.T) {
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, false, listenTestLocalPipe(t))
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, hermeticPlainOrigin, listenTestLocalPipe(t))
 }
 
 func TestLocalPipeOwnerAndMissingOrigin(t *testing.T) {

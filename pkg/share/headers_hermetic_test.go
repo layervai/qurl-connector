@@ -23,27 +23,40 @@ import (
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 )
 
+type hermeticOriginTLS int
+
+const (
+	hermeticPlainOrigin hermeticOriginTLS = iota
+	hermeticClassicalOrigin
+	hermeticMLDSAOrigin
+)
+
 // Exercise the actual TLS connection, NewProxy registration and HTTP request
 // path. Fake session tests alone cannot establish that the origin gets the token.
 func TestHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T) {
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, false)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, hermeticPlainOrigin)
+}
+
+func TestHermeticVerifiedHTTPSOrigin(t *testing.T) {
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, hermeticClassicalOrigin)
 }
 
 func TestHermeticVerifiedMLDSAHTTPSOrigin(t *testing.T) {
 	t.Setenv("GODEBUG", "tlsmlkem=1")
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, true)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, false, hermeticMLDSAOrigin)
 }
 
 func TestHermeticUnixOriginHeadersAndMissingOrigin(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file origin is not supported on Windows")
 	}
-	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, false)
+	testHermeticRuntimeHeadersReachOnlyTheirOrigin(t, true, hermeticPlainOrigin)
 }
 
-func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin, tlsOrigin bool, pipeListeners ...net.Listener) {
+func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin bool, originTLS hermeticOriginTLS, pipeListeners ...net.Listener) {
+	tlsOrigin := originTLS != hermeticPlainOrigin
 	var pair tls.Certificate
-	if tlsOrigin {
+	if originTLS == hermeticMLDSAOrigin {
 		pair = newHermeticMLDSACertificate(t)
 	} else {
 		certificate := httptest.NewTLSServer(http.NotFoundHandler())
