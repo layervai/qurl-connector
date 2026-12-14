@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.10](https://github.com/layervai/qurl-connector/compare/v0.14.9...v0.14.10) (2026-12-14)
+
+
+### Features
+
+* verify ML-DSA certificates in Connector builds ([#169](https://github.com/layervai/qurl-connector/issues/169)) ([80d7555](https://github.com/layervai/qurl-connector/commit/80d7555ee6212855c9ea6f1249c2bb1374004693))
+
 ## [0.14.9](https://github.com/layervai/qurl-connector/compare/v0.14.8...v0.14.9) (2026-12-04)
 
 
