@@ -18,10 +18,10 @@ import (
 const (
 	QurlGoModulePath        = "github.com/layervai/qurl-go"
 	QurlGoRepoURL           = "https://github.com/layervai/qurl-go"
-	QurlGoSelectedCommitSHA = "22801c8c2268b99bbc6062316997e80737c79dac"
-	QurlGoSelectedVersion   = "v0.29.1"
-	QurlGoSelectedSum       = "h1:ubR62EpZAPLWlN/wOvfAPnXW1iqMFlvgvGkUtqQBW+M="
-	QurlGoSelectedGoModSum  = "h1:j1sklkuKEtedkj40DdsTS/pBg/V7WJyK0iE9xZi5t6M="
+	QurlGoSelectedCommitSHA = "8964ea5082e27e0a6c25f30d6af6a71e2ce1bf69"
+	QurlGoSelectedVersion   = "v0.32.0"
+	QurlGoSelectedSum       = "h1:omM9FdH7xHe/SapBFyTxeYqB1Rrh8TA7Ln3DbatkoFY="
+	QurlGoSelectedGoModSum  = "h1:avzSk7DWkVhQzKH5ccn6GLvFbh290s/pSDMot6nkJEQ="
 )
 
 // Accepted versions are either a canonical release tag or Go's canonical
