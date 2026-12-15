@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.11](https://github.com/layervai/qurl-connector/compare/v0.14.10...v0.14.11) (2026-12-15)
+
+
+### Bug Fixes
+
+* bind Connector to the verified qurl-go v0.32.0 release ([#171](https://github.com/layervai/qurl-connector/issues/171)) ([53b9632](https://github.com/layervai/qurl-connector/commit/53b96322e05d58864944ad0d631a7f921275d319))
+
 ## [0.14.10](https://github.com/layervai/qurl-connector/compare/v0.14.9...v0.14.10) (2026-12-14)
 
 
