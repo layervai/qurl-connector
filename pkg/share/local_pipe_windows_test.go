@@ -142,32 +142,40 @@ func TestLocalPipeRejectedOwnerSendsNoBytes(t *testing.T) {
 	}
 	for _, owner := range []*windows.SID{nil, other} {
 		listener := listenTestLocalPipe(t)
-		received := make(chan int, 1)
+		// A client that closes before go-winio finishes Accept can leave the
+		// listener waiting for another client. Keep the real handle open until
+		// the server has accepted it, then inject the owner rejection.
+		accepted := make(chan net.Conn, 1)
 		go func() {
-			conn, err := listener.Accept()
-			if err != nil {
-				received <- -1
-				return
-			}
-			defer conn.Close()
-			_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-			buf := make([]byte, 1)
-			n, _ := conn.Read(buf)
-			received <- n
+			conn, _ := listener.Accept()
+			accepted <- conn
 		}()
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var server net.Conn
 		conn, err := dialLocalPipe(ctx, listener.Addr().String(), func(conn net.Conn) error {
+			select {
+			case server = <-accepted:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 			if err := verifyLocalPipeOwner(conn); err != nil {
 				t.Error(err)
 			}
 			return checkLocalPipeOwner(owner, user.User.Sid)
 		})
 		cancel()
+		if server == nil {
+			t.Fatalf("named pipe was not accepted before rejection: %v", err)
+		}
 		if err == nil || conn != nil {
+			_ = server.Close()
 			t.Fatal("unverified connection returned")
 		}
-		if n := <-received; n != 0 {
-			t.Fatalf("owner rejection sent %d bytes", n)
+		_ = server.SetReadDeadline(time.Now().Add(time.Second))
+		n, readErr := server.Read(make([]byte, 1))
+		_ = server.Close()
+		if n != 0 || !errors.Is(readErr, io.EOF) {
+			t.Fatalf("expected closed pipe without data, got %d bytes, %v", n, readErr)
 		}
 	}
 }
