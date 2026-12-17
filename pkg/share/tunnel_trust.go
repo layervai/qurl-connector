@@ -11,9 +11,9 @@ import (
 // Only public CA certificates are embedded. Rotate these before the issuers
 // change. Neither root is available to HTTP origins or the system trust pool.
 var (
-	//go:embed trust/prod.crt
+	//go:embed trust/connect-live.crt
 	productionTunnelCA string
-	//go:embed trust/sandbox.crt
+	//go:embed trust/connect-test.crt
 	sandboxTunnelCA string
 )
 
