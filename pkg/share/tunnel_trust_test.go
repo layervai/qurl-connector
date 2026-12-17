@@ -2,9 +2,10 @@ package share
 
 import (
 	"crypto/tls"
+	"testing"
+
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/transport"
-	"testing"
 )
 
 func TestManagedTunnelTrust(t *testing.T) {
