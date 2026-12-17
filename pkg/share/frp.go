@@ -173,6 +173,9 @@ func buildAdmittedCommon(base *v1.ClientCommonConfig, admission Admission, clien
 	if tlsEnabled(common) && common.Transport.TLS.ServerName == "" && ipLiteralHost(host) {
 		return nil, errors.New("parse admitted FRP host: IP-literal target requires an explicit TLS server name")
 	}
+	if err := requireManagedTunnel(common, host); err != nil {
+		return nil, err
+	}
 	common.ServerAddr = host
 	common.ServerPort = port
 	if common.Metadatas == nil {

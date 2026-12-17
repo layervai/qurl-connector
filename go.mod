@@ -106,4 +106,4 @@ require (
 
 // LayerV's signed FRP release supports system CA verification and the
 // InitialRunID hook that binds native NHP admission to the matching FRP Login.
-replace github.com/fatedier/frp => github.com/layervai/frp v1.0.10
+replace github.com/fatedier/frp => github.com/layervai/frp v1.0.12
