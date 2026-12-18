@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.13](https://github.com/layervai/qurl-connector/compare/v0.14.12...v0.14.13) (2026-12-18)
+
+
+### Bug Fixes
+
+* let managed tunnels bound stale control recovery per factory ([#175](https://github.com/layervai/qurl-connector/issues/175)) ([7c133fa](https://github.com/layervai/qurl-connector/commit/7c133fa07d152b10c576e02eadc1ff53c2ac22f2))
+
 ## [0.14.12](https://github.com/layervai/qurl-connector/compare/v0.14.11...v0.14.12) (2026-12-18)
 
 
