@@ -228,7 +228,6 @@ func TestHermeticSessionGroupServesManyRoutesOnOneAdmission(t *testing.T) {
 // A failed FRP control connection must return to the NHP admitter, which may
 // select a new endpoint. Retrying the old endpoint cannot recover this case.
 func TestHermeticSessionGroupRecoversLostControlOnFreshAdmission(t *testing.T) {
-	withControlRecoveryGrace(t)
 	plugin := newHermeticQRTSPlugin(t)
 	oldPort, newPort := reserveHermeticPort(t), reserveHermeticPort(t)
 	oldServer := startHermeticFRPS(t, oldPort, oldPort, "example.test", plugin.server.URL)
@@ -240,7 +239,7 @@ func TestHermeticSessionGroupRecoversLostControlOnFreshAdmission(t *testing.T) {
 	if err := common.Complete(); err != nil {
 		t.Fatal(err)
 	}
-	factory, err := NewFRPSessionGroupFactory(FRPGroupFactoryConfig{Common: common, ReadyPoll: time.Millisecond})
+	factory, err := NewFRPSessionGroupFactory(FRPGroupFactoryConfig{Common: common, ReadyPoll: time.Millisecond, ControlRecoveryGrace: 3 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
