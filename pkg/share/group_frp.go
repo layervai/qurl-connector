@@ -92,7 +92,7 @@ var groupErroredHold = 60 * time.Second
 // Allow one maximum FRP reconnect backoff (20s plus jitter) and a Login
 // exchange before discarding a usable admission. This delay applies only
 // while the proxy table is absent, never to serving traffic.
-var groupControlRecoveryGrace = 25 * time.Second
+const groupControlRecoveryGrace = 25 * time.Second
 
 // ErrRouteNotServing reports a route that stayed configured but did not reach
 // FRP's running phase on a replacement session before the prior admission
@@ -273,6 +273,9 @@ type FRPGroupFactoryConfig struct {
 	ClientVersion string
 	ConfigPath    string
 	ReadyPoll     time.Duration
+	// ControlRecoveryGrace bounds same-admission reconnects after every
+	// previously visible proxy disappears. Zero keeps the 25s default.
+	ControlRecoveryGrace time.Duration
 }
 
 // FRPSessionGroupFactory builds one FRP control session carrying N HTTP
@@ -302,6 +305,12 @@ func NewFRPSessionGroupFactory(cfg FRPGroupFactoryConfig) (*FRPSessionGroupFacto
 	}
 	if tlsEnabled(cfg.Common) {
 		cfg.Common.Transport.TLS.VerifyServerCertificate = true
+	}
+	if cfg.ControlRecoveryGrace < 0 {
+		return nil, errors.New("build FRP session group factory: negative control recovery grace")
+	}
+	if cfg.ControlRecoveryGrace == 0 {
+		cfg.ControlRecoveryGrace = groupControlRecoveryGrace
 	}
 	if cfg.ReadyPoll <= 0 {
 		cfg.ReadyPoll = 100 * time.Millisecond
@@ -413,6 +422,7 @@ func (f *FRPSessionGroupFactory) Start(ctx context.Context, admission Admission,
 		return nil, err
 	}
 	session := newFRPGroupSession(nil, nil, common, admission.SessionID, f.cfg.ReadyPoll, routes)
+	session.controlRecoveryGrace = f.cfg.ControlRecoveryGrace
 	session.mu.Lock()
 	initial := session.liveRoutesLocked()
 	session.mu.Unlock()
@@ -487,15 +497,16 @@ type groupRouteEntry struct {
 }
 
 type frpGroupSession struct {
-	svc       frpGroupService
-	status    frpclient.StatusExporter
-	common    *v1.ClientCommonConfig
-	sessionID uint64
-	poll      time.Duration
-	ready     chan struct{}
-	done      chan struct{}
-	changes   chan struct{}
-	cancel    context.CancelFunc
+	svc                  frpGroupService
+	status               frpclient.StatusExporter
+	common               *v1.ClientCommonConfig
+	sessionID            uint64
+	poll                 time.Duration
+	controlRecoveryGrace time.Duration
+	ready                chan struct{}
+	done                 chan struct{}
+	changes              chan struct{}
+	cancel               context.CancelFunc
 
 	// updateMu serializes proxy-set pushes to FRP so the service always
 	// receives them in the same order the route table changed.
@@ -527,7 +538,7 @@ func newFRPGroupSession(svc frpGroupService, status frpclient.StatusExporter, co
 	sessionID uint64, poll time.Duration, routes []GroupRoute,
 ) *frpGroupSession {
 	session := &frpGroupSession{
-		svc: svc, status: status, common: common, sessionID: sessionID, poll: poll,
+		svc: svc, status: status, common: common, sessionID: sessionID, poll: poll, controlRecoveryGrace: groupControlRecoveryGrace,
 		ready: make(chan struct{}), done: make(chan struct{}), changes: make(chan struct{}, 1),
 		routes: make(map[string]*groupRouteEntry, len(routes)),
 	}
@@ -701,7 +712,7 @@ func (s *frpGroupSession) observe() error {
 		if !observed.missing {
 			entry.lastObserved = now
 			anyObserved = true
-		} else if !entry.lastObserved.IsZero() && now.Sub(entry.lastObserved) >= groupControlRecoveryGrace {
+		} else if !entry.lastObserved.IsZero() && now.Sub(entry.lastObserved) >= s.controlRecoveryGrace {
 			// Allow FRP's fast reconnect to repair a brief control loss. A
 			// vanished proxy that stays absent needs a fresh admission; new
 			// and regenerated names have no prior observation to expire.

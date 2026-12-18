@@ -1147,17 +1147,32 @@ func TestFRPGroupSessionCeilingAgesOutDurableStartErrors(t *testing.T) {
 	}
 }
 
-func withControlRecoveryGrace(t *testing.T) {
-	t.Helper()
-	previous := groupControlRecoveryGrace
-	groupControlRecoveryGrace = 3 * time.Second
-	t.Cleanup(func() { groupControlRecoveryGrace = previous })
+func TestControlRecoveryGrace(t *testing.T) {
+	for _, grace := range []time.Duration{0, 3 * time.Second, -time.Second} {
+		factory, err := NewFRPSessionGroupFactory(FRPGroupFactoryConfig{Common: &v1.ClientCommonConfig{}, ControlRecoveryGrace: grace})
+		if grace < 0 {
+			if err == nil {
+				t.Fatal("accepted negative recovery grace")
+			}
+			continue
+		}
+		want := grace
+		if grace == 0 {
+			want = 25 * time.Second
+		}
+		if err != nil || factory.cfg.ControlRecoveryGrace != want {
+			t.Fatalf("grace %s: factory=%v err=%v", grace, factory, err)
+		}
+	}
 }
 
 func TestFRPGroupSessionReopensAfterControlProxyTableDisappears(t *testing.T) {
-	withControlRecoveryGrace(t)
+
 	status := &lockedStatusMap{}
 	session := startTestGroupSession(t, &recordingGroupService{}, status, groupRoutesOf(groupTestRoutes("a")))
+	session.mu.Lock()
+	session.controlRecoveryGrace = 3 * time.Second
+	session.mu.Unlock()
 	// An empty initial table is normal while the first registration starts.
 	if err := session.observe(); err != nil {
 		t.Fatal(err)
