@@ -352,6 +352,12 @@ func TestPublicSourceContainsNoPrivateOperationalMaterial(t *testing.T) {
 			}
 		}
 		for _, host := range layerVHost.FindAllString(lower, -1) {
+			// Only the public endpoints documented in SECURITY.md belong in the
+			// managed trust implementation and its fixtures.
+			if (rel == ".github/scripts/public_source_sanitization_test.go" || rel == "SECURITY.md" || rel == "pkg/share/tunnel_trust.go" || rel == "pkg/share/tunnel_trust_test.go") &&
+				(host == "connect.layerv.ai" || host == "connect.layerv.xyz") {
+				continue
+			}
 			if !publicHosts[host] {
 				t.Errorf("%s contains undocumented LayerV hostname %q", rel, host)
 			}

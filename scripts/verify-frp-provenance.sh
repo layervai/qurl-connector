@@ -11,9 +11,9 @@ set -euo pipefail
 readonly module='github.com/layervai/frp'
 readonly repository='https://github.com/layervai/frp.git'
 
-# Signed v1.0.10 includes tunnel TLS diagnostics and verified HTTPS origins.
-readonly dependency_commit='11cd23b55a6788f370be3ddc18254773851b9de4'
-readonly release_commit='11cd23b55a6788f370be3ddc18254773851b9de4'
+# Signed v1.0.12 adds verified TCP and QUIC tunnel authentication.
+readonly dependency_commit='2265c9d83e6c1971488d4211d172ea7677721f14'
+readonly release_commit='2265c9d83e6c1971488d4211d172ea7677721f14'
 
 module_re="${module//./\\.}"
 replace_line="$(grep -E "^replace github\\.com/fatedier/frp => ${module_re} v" go.mod || true)"

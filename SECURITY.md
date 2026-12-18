@@ -17,3 +17,13 @@ dependencies to the maintainer of the dependency.
 - The FRP fork is pinned to a reviewed public source revision and checksum.
 - Dependencies are monitored via Dependabot and govulncheck
 - CodeQL runs on all PRs and weekly
+
+## Managed tunnel identity
+
+The public production tunnel endpoint is `connect.layerv.ai`. The public test
+endpoint is `connect.layerv.xyz`. Each uses a separate public CA certificate
+in `pkg/share/trust`. The Connector verifies the assigned DNS name and requires
+TLS 1.3 with X25519MLKEM768 and ML-DSA-65. The Connector does not add these
+roots to your system or use them for HTTPS origins. Update the Connector
+before an issuer change. A managed handshake fails if the server cannot
+prove its identity.
