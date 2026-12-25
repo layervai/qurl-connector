@@ -18,9 +18,9 @@ import (
 const (
 	QurlGoModulePath        = "github.com/layervai/qurl-go"
 	QurlGoRepoURL           = "https://github.com/layervai/qurl-go"
-	QurlGoSelectedCommitSHA = "8964ea5082e27e0a6c25f30d6af6a71e2ce1bf69"
-	QurlGoSelectedVersion   = "v0.32.0"
-	QurlGoSelectedSum       = "h1:omM9FdH7xHe/SapBFyTxeYqB1Rrh8TA7Ln3DbatkoFY="
+	QurlGoSelectedCommitSHA = "ff00daaac597dc85b47879e3df80d3ff73537824"
+	QurlGoSelectedVersion   = "v0.37.0"
+	QurlGoSelectedSum       = "h1:X7T/3DfvWVNuIO4TjTdjd5fFjJCSGLvdX0Wfk/TZvc4="
 	QurlGoSelectedGoModSum  = "h1:avzSk7DWkVhQzKH5ccn6GLvFbh290s/pSDMot6nkJEQ="
 )
 
