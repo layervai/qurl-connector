@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.14](https://github.com/layervai/qurl-connector/compare/v0.14.13...v0.14.14) (2026-12-25)
+
+
+### Features
+
+* authorize new Linux paths on the live tunnel session ([#177](https://github.com/layervai/qurl-connector/issues/177)) ([5cf127f](https://github.com/layervai/qurl-connector/commit/5cf127fbaa868ecdf5f7351c0a85fefaa21b61d7))
+
 ## [0.14.13](https://github.com/layervai/qurl-connector/compare/v0.14.12...v0.14.13) (2026-12-18)
 
 
