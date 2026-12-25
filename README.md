@@ -482,6 +482,19 @@ The developer command stays in the foreground:
 qurl-connector run
 ```
 
+### Linux tunnel paths
+
+For a managed host with a patched kernel and configured MPTCP subflows, set
+`GODEBUG=multipathtcp=1` and `QURL_MPTCP_INTERFACES=eth0,eth1` before starting the Connector.
+Use only interfaces approved for this tunnel. The Go setting affects all Go TCP
+connections in this process. The Connector does not edit routes or kernel endpoints.
+
+With a compatible NHP cell, the Connector checks the first four eligible IPv4
+addresses on those interfaces every two seconds. It requests access from each
+new address under the live session. A denial leaves the current path intact.
+A change to the public NAT address alone is invisible to this check.
+Leave `QURL_MPTCP_INTERFACES` unset to disable the watcher.
+
 ## Supply chain
 
 - Releases are immutable Go module source tags; this repository publishes no

@@ -724,6 +724,8 @@ type NativeAdmitter struct {
 	stateMu                sync.Mutex
 	resources              keyedResourceLocks
 	recoveryWG             sync.WaitGroup
+	pathWG                 sync.WaitGroup
+	pathInterfaces         []string
 	recoveryPermanentOnce  sync.Once
 	retirementRecoveryWake chan struct{}
 
@@ -900,6 +902,7 @@ func NewNativeAdmitter(ctx context.Context, runtime *NativeRuntime) (*NativeAdmi
 		retirementRecoveryWake:      make(chan struct{}, 1),
 		retirementRecoveryResources: make(map[string]struct{}),
 		lifecycle:                   lifecycle,
+		pathInterfaces:              configuredPathInterfaces(),
 		cancel:                      cancel,
 	}
 	runtime.Binding = nil
@@ -1802,6 +1805,8 @@ func (a *NativeAdmitter) Close() error {
 		a.cancel()
 	}
 	a.recoveryWG.Wait()
+	// Close takes runtimeMu exclusively before waiting. No admission can start a worker after that point.
+	defer a.pathWG.Wait()
 	a.refreshMu.Lock()
 	defer a.refreshMu.Unlock()
 	a.runtimeMu.Lock()

@@ -1,9 +1,12 @@
 package share
 
 import (
+	"context"
 	"net/netip"
 	"testing"
 	"time"
+
+	"github.com/layervai/qurl-go/qurl"
 )
 
 func TestNativePathChanges(t *testing.T) {
@@ -11,7 +14,13 @@ func TestNativePathChanges(t *testing.T) {
 	now := time.Now()
 	a, b := netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("192.0.2.3")
 	calls := map[netip.Addr]int{}
-	knock := func(ip netip.Addr) bool { calls[ip]++; return ip == a || calls[ip] > 1 }
+	knock := func(ip netip.Addr) error {
+		calls[ip]++
+		if ip == b && calls[ip] == 1 {
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
 	p.reconcile([]netip.Addr{a, a}, now, knock)
 	p.reconcile([]netip.Addr{a, b}, now, knock)
 	p.reconcile([]netip.Addr{b}, now.Add(2*time.Second), knock)
@@ -23,4 +32,46 @@ func TestNativePathChanges(t *testing.T) {
 	if calls[a] != 2 || calls[b] != 2 {
 		t.Fatal(calls)
 	}
+}
+
+func TestNativePathRetryBound(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{{&qurl.ServerDenyError{}, 1}, {qurl.ErrMalformedReply, 1}, {context.DeadlineExceeded, maxPathAttempts}} {
+		p := pathSchedule{}
+		calls := 0
+		for i := range 6 {
+			p.reconcile([]netip.Addr{netip.MustParseAddr("192.0.2.1")}, time.Now().Add(time.Duration(i)*time.Minute), func(netip.Addr) error { calls++; return tc.err })
+		}
+		if calls != tc.want {
+			t.Fatalf("got %d calls, want %d", calls, tc.want)
+		}
+	}
+}
+
+func TestNativePathLifetime(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a := &NativeAdmitter{lifecycle: ctx, pathInterfaces: []string{"no-such-interface"}}
+	ad := Admission{OpenTime: time.Minute, SessionReceipt: qurl.NativeSessionReceipt{SessionID: 1, SessionIssuedAtMillis: time.Now().UnixMilli()}}
+	op := qurl.NativeSessionOperation{OperationID: "current", ResourceID: nativeTunnelResource, ExpiresAtMillis: time.Now().Add(time.Minute).UnixMilli()}
+	k := admissionKey(ad.SessionReceipt)
+	a.live = map[nativeAdmissionKey]nativeLiveAdmission{k: {operationID: op.OperationID, receipt: ad.SessionReceipt}}
+	if !a.pathLive(ad, op) {
+		t.Fatal("missing live receipt")
+	}
+	stale := op
+	stale.OperationID = "previous"
+	if a.pathLive(ad, stale) {
+		t.Fatal("wrong operation")
+	}
+	a.pending = map[nativeAdmissionKey]bool{k: true}
+	if a.pathLive(ad, op) {
+		t.Fatal("retiring session")
+	}
+	delete(a.pending, k)
+	a.watchNativePaths(ad, op)
+	cancel()
+	a.pathWG.Wait()
 }
