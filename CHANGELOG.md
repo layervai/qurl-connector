@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.15](https://github.com/layervai/qurl-connector/compare/v0.14.14...v0.14.15) (2026-12-26)
+
+
+### Features
+
+* negotiate MPTCP automatically and join authorized paths on Linux ([#179](https://github.com/layervai/qurl-connector/issues/179)) ([c0419ae](https://github.com/layervai/qurl-connector/commit/c0419ae676c0d712d5c7349b86ba1a78fa84a1b5))
+
 ## [0.14.14](https://github.com/layervai/qurl-connector/compare/v0.14.13...v0.14.14) (2026-12-25)
 
 
