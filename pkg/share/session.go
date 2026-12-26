@@ -22,6 +22,7 @@ var ErrResourceGone = errors.New("qURL share resource is permanently unavailable
 // ResourcePublicKey is the public management resource sent in FRP metadata. They are
 // intentionally separate identities.
 type Admission struct {
+	socket            *tunnelSocket
 	KnockResourceID   string
 	ResourcePublicKey string
 	RunID             string
