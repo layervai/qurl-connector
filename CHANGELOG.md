@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.16](https://github.com/layervai/qurl-connector/compare/v0.14.15...v0.14.16) (2026-12-26)
+
+
+### Features
+
+* use isolated Linux sockets for automatic zonal diversity ([#181](https://github.com/layervai/qurl-connector/issues/181)) ([7d0411a](https://github.com/layervai/qurl-connector/commit/7d0411ad8f461e9d69dfcb5170329b29a19586be))
+
 ## [0.14.15](https://github.com/layervai/qurl-connector/compare/v0.14.14...v0.14.15) (2026-12-26)
 
 
