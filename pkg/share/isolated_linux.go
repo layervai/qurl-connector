@@ -36,7 +36,12 @@ func (c *isolatedConn) Close() error {
 	return c.Conn.Close()
 }
 
-func isolatedDial(ctx context.Context, target string) net.Conn {
+func isolatedDial(ctx context.Context, target string, keepAlive time.Duration) net.Conn {
+	host, port, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil
+	}
+	target = net.JoinHostPort(tunnelName(host), port)
 	if !managedTarget(target) || os.Getenv("QURL_MPTCP_INTERFACES") != "" {
 		return nil
 	}
@@ -66,6 +71,21 @@ func isolatedDial(ctx context.Context, target string) net.Conn {
 	if _, err = fmt.Fprintln(control, target); err != nil {
 		return nil
 	}
+	tcp := receiveTCP(control)
+	if tcp == nil {
+		return nil
+	}
+	if keepAlive != 0 {
+		if err = tcp.SetKeepAliveConfig(net.KeepAliveConfig{Enable: keepAlive > 0, Idle: keepAlive}); err != nil {
+			_ = tcp.Close()
+			return nil
+		}
+	}
+	success = true
+	return &isolatedConn{tcp, control}
+}
+
+func receiveTCP(control *net.UnixConn) *net.TCPConn {
 	buf := make([]byte, unix.CmsgSpace(4))
 	_, n, _, _, err := control.ReadMsgUnix(make([]byte, 1), buf)
 	if err != nil {
@@ -84,12 +104,16 @@ func isolatedDial(ctx context.Context, target string) net.Conn {
 	}
 	f := os.NewFile(uintptr(fds[0]), "qurl-tunnel")
 	defer f.Close()
-	tcp, err := net.FileConn(f)
+	conn, err := net.FileConn(f)
 	if err != nil {
 		return nil
 	}
-	success = true
-	return &isolatedConn{tcp, control}
+	tcp, ok := conn.(*net.TCPConn)
+	if !ok {
+		_ = conn.Close()
+		return nil
+	}
+	return tcp
 }
 
 // The system service gets the connected Unix stream from systemd.
@@ -171,11 +195,15 @@ func ServeTunnelSocket(input *os.File) error {
 		token, _, e := tunnelInfo(tcp)
 		if e == nil {
 			locals, remotes := subflowIPs(tcp)
+			if len(locals) > 1 {
+				tick.Reset(5 * time.Second)
+			}
 			if len(locals) == 1 {
 				if next, ok := alternate(ips, remotes, i); ok {
 					port := tcp.RemoteAddr().(*net.TCPAddr).AddrPort().Port()
 					if err := addSubflow(token, locals[0], 0, netip.AddrPortFrom(next, port)); err != nil {
 						slog.Debug("isolated subflow request failed", "error", err)
+						tick.Reset(time.Minute)
 					}
 				}
 			}
