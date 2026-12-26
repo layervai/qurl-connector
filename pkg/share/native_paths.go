@@ -104,11 +104,10 @@ func (a *NativeAdmitter) watchNativePaths(ad Admission, op qurl.NativeSessionOpe
 						next = time.Time{}
 					}
 					local := c.LocalAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()
-					sources := nativeSources(interfaces)
-					if len(interfaces) == 1 && interfaces[0] == "*" && len(sources) > 1 && slices.Contains(sources, local) {
+					sources := slices.DeleteFunc(nativeSources(interfaces), func(addr netip.Addr) bool { return addr == local })
+					if len(interfaces) == 1 && interfaces[0] == "*" && len(sources) > 0 {
 						sources = eligibleSources(sources)
 					}
-					sources = slices.DeleteFunc(sources, func(addr netip.Addr) bool { return addr == local })
 					now := time.Now()
 					paths.reconcile(sources, now, func(ip netip.Addr) error { return a.authorizePath(ctx, ad, op, ip) })
 					if !now.Before(next) && ctx.Err() == nil && a.pathLive(ad, op) {

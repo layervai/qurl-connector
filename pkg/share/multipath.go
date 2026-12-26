@@ -21,6 +21,7 @@ func (s *tunnelSocket) connector(ctx context.Context, cfg *v1.ClientCommonConfig
 	d := &net.Dialer{Timeout: time.Duration(cfg.Transport.DialServerTimeout) * time.Second, KeepAlive: time.Duration(cfg.Transport.DialServerKeepAlive) * time.Second}
 	d.SetMultipathTCP(true)
 	return frpclient.NewConnectorWithTCPDialer(ctx, cfg, func(ctx context.Context, target string) (net.Conn, error) {
+		s.current.Store(nil)
 		c, err := d.DialContext(ctx, "tcp", target)
 		if err != nil {
 			return nil, err
