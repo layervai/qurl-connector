@@ -435,7 +435,8 @@ func (f *FRPSessionGroupFactory) Start(ctx context.Context, admission Admission,
 		return nil, fmt.Errorf("set FRP proxy configs: %w", err)
 	}
 	svc, err := frpclient.NewService(frpclient.ServiceOptions{
-		Common: common, InitialRunID: admission.RunID,
+		ConnectorCreator: admission.socket.connector,
+		Common:           common, InitialRunID: admission.RunID,
 		OnFirstLoginSuccess: func(runID string) error {
 			if runID != admission.RunID {
 				return errors.New("FRP accepted Login under a different NHP RunID")

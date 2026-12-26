@@ -1345,6 +1345,9 @@ func (a *NativeAdmitter) knock(ctx context.Context, knockResourceID, resourceID 
 		cleanupErr := a.recoverOperationCleanup(resourceID, operation.OperationID)
 		return Admission{}, withNativeSessionCleanupError(err, cleanupErr)
 	}
+	if len(a.pathInterfaces) > 0 && operation.ResourceID == nativeTunnelResource {
+		admission.socket = new(tunnelSocket)
+	}
 	a.watchNativePaths(admission, *operation)
 	return admission, nil
 }

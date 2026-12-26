@@ -484,16 +484,28 @@ qurl-connector run
 
 ### Linux tunnel paths
 
-For a managed host with a patched kernel and configured MPTCP subflows, set
-`GODEBUG=multipathtcp=1` and `QURL_MPTCP_INTERFACES=eth0,eth1` before starting the Connector.
-Use only interfaces approved for this tunnel. The Go setting affects all Go TCP
-connections in this process. The Connector does not edit routes or kernel endpoints.
+The Connector requests MPTCP automatically for direct, multiplexed Linux
+FRP tunnels. It can use ordinary TCP when MPTCP is unavailable. It leaves
+host routes, firewall rules, and the Linux path manager unchanged.
 
-With a compatible NHP cell, the Connector checks the first four eligible IPv4
-addresses on those interfaces every two seconds. It requests access from each
-new address under the live session. A denial leaves the current path intact.
-A change to the public NAT address alone is invisible to this check.
-Leave `QURL_MPTCP_INTERFACES` unset to disable the watcher.
+With MPTCP active, the Connector checks up to four IPv4 addresses on
+interfaces with a default route every two seconds. An existing
+`QURL_MPTCP_INTERFACES` list restricts discovery to those interfaces.
+Each new source needs its own authenticated NHP knock under the live
+session. A public NAT address change alone is invisible to this check.
+
+With the kernel path manager, automatic discovery only authorizes
+configured subflow endpoints. Set
+`QURL_MPTCP_INTERFACES=off` to disable Connector path management and use
+the standard FRP dialer. The userspace manager needs multiple frontend
+addresses for cross-zone operation.
+
+The kernel path manager controls subflows on standard Linux hosts.
+In a dedicated network namespace with the userspace path manager and
+network administration capability, the Connector can add a subflow to
+another public IPv4 address of the admitted load balancer. It keeps the
+same FRPS port. Cross-zone service depends on separate zonal frontends.
+A negotiated socket alone does not confirm a second path.
 
 ## Supply chain
 

@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,15 +22,33 @@ const (
 
 func configuredPathInterfaces() []string {
 	names := strings.TrimSpace(os.Getenv("QURL_MPTCP_INTERFACES"))
-	if runtime.GOOS != "linux" || names == "" {
+	if runtime.GOOS != "linux" || strings.EqualFold(names, "off") {
 		return nil
+	}
+	if names == "" {
+		return []string{"*"}
 	}
 	return strings.Split(names, ",")
 }
 
-// Only inspect interfaces explicitly selected for MPTCP. Kernel endpoint
-// configuration belongs to the host. Never change host-wide routing here.
+func defaultInterfaces(routes string) []string {
+	var names []string
+	for line := range strings.Lines(routes) {
+		fields := strings.Fields(line)
+		if len(fields) >= 8 && fields[1] == "00000000" && fields[7] == "00000000" && !slices.Contains(names, fields[0]) {
+			names = append(names, fields[0])
+		}
+	}
+	return names
+}
+
+// Re-enumerate on every pass so a network added after login is visible.
+// Ignore loopback and interfaces without a default route.
 func nativeSources(names []string) []netip.Addr {
+	if len(names) == 1 && names[0] == "*" {
+		data, _ := os.ReadFile("/proc/net/route")
+		names = defaultInterfaces(string(data))
+	}
 	var sources []netip.Addr
 	for _, name := range names {
 		iface, err := net.InterfaceByName(strings.TrimSpace(name))
@@ -70,11 +89,34 @@ func (a *NativeAdmitter) watchNativePaths(ad Admission, op qurl.NativeSessionOpe
 		defer tick.Stop()
 		paths := make(pathSchedule)
 		interfaces := a.pathInterfaces
+		host, _, _ := net.SplitHostPort(ad.ResourceHost)
+		var last *net.TCPConn
+		var next time.Time
 		for ctx.Err() == nil {
 			if !a.pathLive(ad, op) {
 				return
 			}
-			paths.reconcile(nativeSources(interfaces), time.Now(), func(ip netip.Addr) error { return a.authorizePath(ctx, ad, op, ip) })
+			if ad.socket != nil {
+				c := ad.socket.current.Load()
+				if c != nil {
+					if c != last {
+						last = c
+						next = time.Time{}
+					}
+					local := c.LocalAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()
+					sources := slices.DeleteFunc(nativeSources(interfaces), func(addr netip.Addr) bool { return addr == local })
+					if len(interfaces) == 1 && interfaces[0] == "*" && len(sources) > 0 {
+						sources = eligibleSources(sources)
+					}
+					now := time.Now()
+					paths.reconcile(sources, now, func(ip netip.Addr) error { return a.authorizePath(ctx, ad, op, ip) })
+					if !now.Before(next) && ctx.Err() == nil && a.pathLive(ad, op) {
+						allowed := slices.DeleteFunc(sources, func(ip netip.Addr) bool { return !paths[ip].authorized })
+						ensurePaths(ctx, c, host, allowed, now)
+						next = now.Add(15 * time.Second)
+					}
+				}
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -85,8 +127,9 @@ func (a *NativeAdmitter) watchNativePaths(ad Admission, op qurl.NativeSessionOpe
 }
 
 type pathAttempt struct {
-	retry    time.Time
-	attempts int
+	retry      time.Time
+	attempts   int
+	authorized bool
 }
 type pathSchedule map[netip.Addr]pathAttempt
 
@@ -111,6 +154,7 @@ func (p pathSchedule) reconcile(sources []netip.Addr, now time.Time, authorize f
 			continue
 		}
 		err := authorize(ip)
+		attempt.authorized = err == nil
 		attempt.attempts++
 		attempt.retry = time.Time{}
 		var denial *qurl.ServerDenyError

@@ -75,3 +75,25 @@ func TestNativePathLifetime(t *testing.T) {
 	cancel()
 	a.pathWG.Wait()
 }
+
+func TestDefaultInterfaces(t *testing.T) {
+	routes := "Iface Destination Gateway Flags RefCnt Use Metric Mask\neth0 00000000 0 3 0 0 2 00000000\nbridge 00000000 0 3 0 0 2 0000FFFF\neth0 00000000 0 3 0 0 3 00000000\nwlan0 00000000 0 3 0 0 3 00000000\nshort"
+	got := defaultInterfaces(routes)
+	if len(got) != 2 || got[0] != "eth0" || got[1] != "wlan0" {
+		t.Fatal(got)
+	}
+}
+
+func TestNativePathDeniedNeverEligible(t *testing.T) {
+	ip := netip.MustParseAddr("192.0.2.12")
+	paths := make(pathSchedule)
+	paths.reconcile([]netip.Addr{ip}, time.Now(), func(netip.Addr) error { return qurl.ErrMalformedReply })
+	if paths[ip].authorized {
+		t.Fatal("failed knock admitted")
+	}
+	paths.reconcile(nil, time.Now(), nil)
+	paths.reconcile([]netip.Addr{ip}, time.Now(), func(netip.Addr) error { return nil })
+	if !paths[ip].authorized {
+		t.Fatal("accepted knock ignored")
+	}
+}
