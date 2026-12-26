@@ -191,11 +191,13 @@ func ServeTunnelSocket(input *os.File) error {
 	go func() { _, _ = control.Read(make([]byte, 1)); close(done) }()
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
+	failures := 0
 	for i := 0; ; i++ {
 		token, _, e := tunnelInfo(tcp)
 		if e == nil {
 			locals, remotes := subflowIPs(tcp)
 			if len(locals) > 1 {
+				failures = 0
 				tick.Reset(5 * time.Second)
 			}
 			if len(locals) == 1 {
@@ -203,7 +205,17 @@ func ServeTunnelSocket(input *os.File) error {
 					port := tcp.RemoteAddr().(*net.TCPAddr).AddrPort().Port()
 					if err := addSubflow(token, locals[0], 0, netip.AddrPortFrom(next, port)); err != nil {
 						slog.Debug("isolated subflow request failed", "error", err)
-						tick.Reset(time.Minute)
+						// MP_JOIN may precede the first authenticated FRP bytes.
+						// Retry early startup failures before backing off.
+						failures++
+						switch failures {
+						case 1:
+							tick.Reset(time.Second)
+						case 2:
+							tick.Reset(5 * time.Second)
+						default:
+							tick.Reset(time.Minute)
+						}
 					}
 				}
 			}
