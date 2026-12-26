@@ -21,7 +21,7 @@ const pathSocket = "/run/qurl-paths.sock"
 
 func managedTarget(target string) bool {
 	host, p, err := net.SplitHostPort(target)
-	return err == nil && (host == "connect.layerv.ai" || host == "connect.layerv.xyz") && (p == "7000" || p == "7001" || p == "7002")
+	return err == nil && (host == productionTunnel || host == sandboxTunnel) && (p == "7000" || p == "7001" || p == "7002")
 }
 
 // The service retains a duplicate for path maintenance only. Closing the
@@ -48,12 +48,14 @@ func isolatedDial(ctx context.Context, target string) net.Conn {
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", pathSocket)
 	if err != nil {
+		slog.Debug("isolated service unavailable", "error", err)
 		return nil
 	}
 	control := conn.(*net.UnixConn)
 	success := false
 	defer func() {
 		if !success {
+			slog.Debug("isolated TCP handoff failed, retrying direct dial")
 			_ = control.Close()
 		}
 	}()
@@ -128,9 +130,17 @@ func ServeTunnelSocket(input *os.File) error {
 	if len(ips) < 2 {
 		return errors.New("no alternate frontend")
 	}
-	d := net.Dialer{Timeout: 1500 * time.Millisecond}
+	ctx, cancel := context.WithTimeout(context.Background(), 1800*time.Millisecond)
+	defer cancel()
+	d := net.Dialer{Timeout: 800 * time.Millisecond}
 	d.SetMultipathTCP(true)
-	c, err := d.Dial("tcp4", net.JoinHostPort(ips[0].String(), port))
+	var c net.Conn
+	for _, ip := range ips {
+		c, err = d.DialContext(ctx, "tcp4", net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return err
 	}

@@ -17,6 +17,11 @@ var (
 	sandboxTunnelCA string
 )
 
+const (
+	productionTunnel = "connect.layerv.ai"
+	sandboxTunnel    = "connect.layerv.xyz"
+)
+
 func tunnelName(host string) string {
 	return strings.ToLower(strings.TrimSuffix(host, "."))
 }
@@ -26,14 +31,14 @@ func tunnelName(host string) string {
 func requireManagedTunnel(c *v1.ClientCommonConfig, host string) error {
 	name := tunnelName(host)
 	configured := tunnelName(c.ServerAddr)
-	if (configured == "connect.layerv.ai" || configured == "connect.layerv.xyz") && configured != name {
+	if (configured == productionTunnel || configured == sandboxTunnel) && configured != name {
 		return errors.New("managed Connector admission changed the tunnel host")
 	}
 	var root string
 	switch name {
-	case "connect.layerv.ai":
+	case productionTunnel:
 		root = productionTunnelCA
-	case "connect.layerv.xyz":
+	case sandboxTunnel:
 		root = sandboxTunnelCA
 	default:
 		return nil

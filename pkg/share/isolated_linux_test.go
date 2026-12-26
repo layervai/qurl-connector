@@ -6,12 +6,12 @@ import (
 )
 
 func TestManagedTarget(t *testing.T) {
-	for _, target := range []string{"connect.layerv.ai:7000", "connect.layerv.xyz:7002"} {
+	for _, target := range []string{productionTunnel + ":7000", sandboxTunnel + ":7002"} {
 		if !managedTarget(target) {
 			t.Fatal(target)
 		}
 	}
-	for _, target := range []string{"connect.layerv.ai:443", "connect.layerv.ai:07000", "local:7001", "169.254.169.254:7000", "connect.layerv.ai.example.com:7001", "connect.layerv.ai:7000\n", "../connect.layerv.xyz:7001"} {
+	for _, target := range []string{productionTunnel + ":443", productionTunnel + ":07000", "local:7001", "169.254.169.254:7000", productionTunnel + ".example.com:7001", productionTunnel + ":7000\n", "../" + sandboxTunnel + ":7001"} {
 		if managedTarget(target) {
 			t.Fatal(target)
 		}
