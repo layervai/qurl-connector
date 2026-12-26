@@ -10,3 +10,5 @@ import (
 )
 
 func ensurePaths(context.Context, *net.TCPConn, string, []netip.Addr, time.Time) {}
+
+func eligibleSources([]netip.Addr) []netip.Addr { return nil }

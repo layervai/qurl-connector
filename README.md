@@ -494,6 +494,12 @@ interfaces with a default route every two seconds. An existing
 Each new source needs its own authenticated NHP knock under the live
 session. A public NAT address change alone is invisible to this check.
 
+While the original source remains available, automatic discovery on the
+kernel path manager only authorizes configured subflow endpoints. Set
+`QURL_MPTCP_INTERFACES=off` to disable Connector path management and use
+the standard FRP dialer. The userspace manager needs multiple frontend
+addresses for cross-zone operation.
+
 The kernel path manager controls subflows on standard Linux hosts.
 In a dedicated network namespace with the userspace path manager and
 network administration capability, the Connector can add a subflow to

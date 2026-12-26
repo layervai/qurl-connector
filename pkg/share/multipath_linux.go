@@ -3,6 +3,7 @@ package share
 import (
 	"context"
 	"encoding/binary"
+	"log/slog"
 	"net"
 	"net/netip"
 	"os"
@@ -18,6 +19,9 @@ import (
 
 // Linux UAPI linux/mptcp.h and linux/mptcp_pm.h.
 const (
+	pmGetAddr       = 3
+	addrFlags       = 6
+	subflowFlag     = 2
 	pmCreateSubflow = 10
 	pmLocal         = 1
 	pmRemote        = 6
@@ -122,6 +126,65 @@ func addSubflow(token uint32, local netip.Addr, id byte, dest netip.AddrPort) er
 	return err
 }
 
+// With the kernel path manager, an unrelated second default route is
+// insufficient reason to open a grant. Only admit configured subflow
+// endpoints while the original source is still available.
+func eligibleSources(sources []netip.Addr) []netip.Addr {
+	if userspacePM() {
+		return sources
+	}
+	nc, err := genetlink.Dial(nil)
+	if err != nil {
+		return nil
+	}
+	defer nc.Close()
+	if nc.SetDeadline(time.Now().Add(time.Second)) != nil {
+		return nil
+	}
+	family, err := nc.GetFamily("mptcp_pm")
+	if err != nil {
+		return nil
+	}
+	messages, err := nc.Execute(genetlink.Message{Header: genetlink.Header{Command: pmGetAddr, Version: family.Version}}, family.ID, netlink.Request|netlink.Dump)
+	if err != nil {
+		return nil
+	}
+	var allowed []netip.Addr
+	for _, m := range messages {
+		d, err := netlink.NewAttributeDecoder(m.Data)
+		if err != nil {
+			continue
+		}
+		for d.Next() {
+			if d.Type() != pmLocal {
+				continue
+			}
+			var ip netip.Addr
+			var flags uint32
+			d.Nested(func(a *netlink.AttributeDecoder) error {
+				for a.Next() {
+					switch a.Type() {
+					case addrIPv4:
+						ip, _ = netip.AddrFromSlice(a.Bytes())
+					case addrFlags:
+						flags = a.Uint32()
+					}
+				}
+				return a.Err()
+			})
+			if d.Err() == nil && flags&subflowFlag != 0 && slices.Contains(sources, ip) {
+				allowed = append(allowed, ip)
+			}
+		}
+	}
+	return allowed
+}
+
+func userspacePM() bool {
+	pm, _ := os.ReadFile("/proc/sys/net/mptcp/pm_type")
+	return strings.TrimSpace(string(pm)) == "1"
+}
+
 // The path manager is a network namespace setting. Never change it on
 // a shared host. The kernel can still manage its own endpoints there.
 func ensurePaths(ctx context.Context, c *net.TCPConn, host string, allowed []netip.Addr, now time.Time) {
@@ -130,8 +193,7 @@ func ensurePaths(ctx context.Context, c *net.TCPConn, host string, allowed []net
 	if !local.Is4() || host == "" {
 		return
 	}
-	pm, _ := os.ReadFile("/proc/sys/net/mptcp/pm_type")
-	if strings.TrimSpace(string(pm)) != "1" {
+	if !userspacePM() {
 		return
 	}
 	token, extra, err := tunnelInfo(c)
@@ -171,6 +233,8 @@ func ensurePaths(ctx context.Context, c *net.TCPConn, host string, allowed []net
 
 	dest := others[(now.Unix()/15)%int64(len(others))]
 	if current, n, err := tunnelInfo(c); err == nil && current == token && n == extra && ctx.Err() == nil {
-		_ = addSubflow(token, src, id, netip.AddrPortFrom(dest, remote.Port()))
+		if err := addSubflow(token, src, id, netip.AddrPortFrom(dest, remote.Port())); err != nil {
+			slog.Debug("MPTCP subflow request failed", "error", err)
+		}
 	}
 }

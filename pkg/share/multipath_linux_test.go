@@ -14,6 +14,10 @@ func TestAutomaticPathDiscovery(t *testing.T) {
 	if len(names) != 1 || names[0] != "*" {
 		t.Fatal(names)
 	}
+	t.Setenv("QURL_MPTCP_INTERFACES", "off")
+	if configuredPathInterfaces() != nil {
+		t.Fatal("operator override ignored")
+	}
 	t.Setenv("QURL_MPTCP_INTERFACES", "eth0")
 	names = configuredPathInterfaces()
 	if len(names) != 1 || names[0] != "eth0" {
