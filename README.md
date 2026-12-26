@@ -519,3 +519,11 @@ A negotiated socket alone does not confirm a second path.
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+The Linux packages can provide a local socket service for the two LayerV
+ingress names on ports 7000 through 7002. It returns a connected TCP
+descriptor through a Unix socket. FRP keeps the TLS handshake and login
+in the Connector. The service receives the tunnel address only. On
+unsupported hosts or service failure the Connector uses its direct dialer.
+The service uses one local egress for multiple zones. Loss of that entire
+network can still require a new admission.

@@ -22,6 +22,9 @@ func (s *tunnelSocket) connector(ctx context.Context, cfg *v1.ClientCommonConfig
 	d.SetMultipathTCP(true)
 	return frpclient.NewConnectorWithTCPDialer(ctx, cfg, func(ctx context.Context, target string) (net.Conn, error) {
 		s.current.Store(nil)
+		if isolated := isolatedDial(ctx, target, d.KeepAlive); isolated != nil {
+			return isolated, nil
+		}
 		c, err := d.DialContext(ctx, "tcp", target)
 		if err != nil {
 			return nil, err

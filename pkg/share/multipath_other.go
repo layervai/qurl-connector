@@ -12,3 +12,5 @@ import (
 func ensurePaths(context.Context, *net.TCPConn, string, []netip.Addr, time.Time) {}
 
 func eligibleSources([]netip.Addr) []netip.Addr { return nil }
+
+func isolatedDial(context.Context, string, time.Duration) net.Conn { return nil }
