@@ -1,0 +1,30 @@
+name: Connector origin TLS
+on:
+  schedule:
+    - cron: "19 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/origin-tls.yml"
+      - "pkg/share/**"
+      - "go.*"
+
+permissions:
+  contents: read
+
+jobs:
+  origin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Check hybrid preference through a local tunnel with both certificate types
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/origin.log"
+          go test -count=1 -v -run '^TestHermeticVerified(MLDSA)?HTTPSOrigin$' ./pkg/share | tee "$report"
+          grep -q '^--- PASS: TestHermeticVerifiedHTTPSOrigin ' "$report"
+          grep -q '^--- PASS: TestHermeticVerifiedMLDSAHTTPSOrigin ' "$report"
