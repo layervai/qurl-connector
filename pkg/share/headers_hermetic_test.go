@@ -125,7 +125,7 @@ func testHermeticRuntimeHeadersReachOnlyTheirOrigin(t *testing.T, privateOrigin 
 		originHost = net.JoinHostPort("example.com", strconv.Itoa(origin.Listener.Addr().(*net.TCPAddr).Port))
 		origin.TLS = &tls.Config{
 			Certificates:     []tls.Certificate{pair},
-			CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
+			CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519},
 		}
 		origin.StartTLS()
 	} else {
