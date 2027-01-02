@@ -11,9 +11,9 @@ set -euo pipefail
 readonly module='github.com/layervai/frp'
 readonly repository='https://github.com/layervai/frp.git'
 
-# Signed v1.0.13 adds a managed direct TCP dialer.
-readonly dependency_commit='6ea3dddcee70cec2d8efeff47a242aa2255f9ee6'
-readonly release_commit='6ea3dddcee70cec2d8efeff47a242aa2255f9ee6'
+# Signed v1.0.14 reports verified HTTPS origin profiles.
+readonly dependency_commit='8933f143d95eddc06965aaef21e9369855eae724'
+readonly release_commit='8933f143d95eddc06965aaef21e9369855eae724'
 
 module_re="${module//./\\.}"
 replace_line="$(grep -E "^replace github\\.com/fatedier/frp => ${module_re} v" go.mod || true)"
