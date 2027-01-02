@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.17](https://github.com/layervai/qurl-connector/compare/v0.14.16...v0.14.17) (2027-01-02)
+
+
+### Bug Fixes
+
+* report verified origin TLS profiles with FRP v1.0.14 ([#185](https://github.com/layervai/qurl-connector/issues/185)) ([cedaa52](https://github.com/layervai/qurl-connector/commit/cedaa5209d637dd6063cfd1dd155d51cd039706b))
+
 ## [0.14.16](https://github.com/layervai/qurl-connector/compare/v0.14.15...v0.14.16) (2026-12-26)
 
 
